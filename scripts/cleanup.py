@@ -6,7 +6,22 @@ from __future__ import annotations
 import os
 import sys
 
-from common import api_paginate, api_request, die, error, log, repo_owner_name, repo_path, warn
+from common import api_request, die, error, log, repo_owner_name, repo_path, warn
+
+
+def _run_artifacts(owner: str, repo: str, run_id: str):
+    results = []
+    page = 1
+    while True:
+        path = repo_path(owner, repo, f"actions/runs/{run_id}/artifacts")
+        data = api_request("GET", f"{path}?per_page=100&page={page}")
+        if not isinstance(data, dict) or not isinstance(data.get("artifacts"), list):
+            die(f"GitHub API 返回的不是 artifact 列表: {path}")
+        items = data["artifacts"]
+        results.extend(items)
+        if len(items) < 100:
+            return results
+        page += 1
 
 
 def main() -> int:
@@ -15,7 +30,7 @@ def main() -> int:
     if not run_id:
         die("缺少 GITHUB_RUN_ID")
     owner, repo = repo_owner_name()
-    artifacts = api_paginate(repo_path(owner, repo, f"actions/runs/{run_id}/artifacts"))
+    artifacts = _run_artifacts(owner, repo, run_id)
     removed = 0
     for artifact in artifacts:
         if not isinstance(artifact, dict):
