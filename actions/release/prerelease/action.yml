@@ -1,0 +1,43 @@
+name: Publish dev/pre preview
+description: Create a prerelease (with successful assets) and, for pre compile failures, create a milestone issue.
+
+inputs:
+  stage:
+    description: 'dev / pre'
+    required: true
+  compile-failed:
+    required: false
+    default: 'false'
+  files-directory:
+    required: true
+  projects:
+    required: true
+  target-sha:
+    required: true
+  milestone-number:
+    required: false
+    default: ''
+  milestone-title:
+    required: false
+    default: ''
+  run-url:
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Publish preview release
+      shell: bash
+      env:
+        RELEASE_MODE: prerelease
+        STAGE: ${{ inputs.stage }}
+        COMPILE_FAILED: ${{ inputs.compile-failed }}
+        FILES_DIRECTORY: ${{ inputs.files-directory }}
+        PROJECTS: ${{ inputs.projects }}
+        TARGET_SHA: ${{ inputs.target-sha }}
+        MILESTONE_NUMBER: ${{ inputs.milestone-number }}
+        MILESTONE_TITLE: ${{ inputs.milestone-title }}
+        RUN_URL: ${{ inputs.run-url }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/release.py"

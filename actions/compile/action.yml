@@ -1,0 +1,44 @@
+name: Compile check
+description: >-
+  Dispatcher: run the language-specific PR compile check and tests. This is
+  designed to be used by a job named compile-check so repositories can require
+  that check in branch protection or rulesets.
+
+inputs:
+  language:
+    description: 'csharp / js / ts'
+    required: true
+  paths:
+    description: 'Project/project-set paths; empty scans the repository.'
+    required: false
+    default: ''
+
+outputs:
+  tests-passed:
+    description: Number of passed tests written to the check summary.
+    value: ${{ steps.csharp.outputs.tests-passed || steps.js.outputs.tests-passed }}
+
+runs:
+  using: composite
+  steps:
+    - name: Compile check (C#)
+      id: csharp
+      if: ${{ inputs.language == 'csharp' }}
+      uses: zms9110750-vibe-coding/.github/actions/compile/csharp@main
+      with:
+        paths: ${{ inputs.paths }}
+
+    - name: Compile check (JS/TS)
+      id: js
+      if: ${{ inputs.language == 'js' || inputs.language == 'ts' }}
+      uses: zms9110750-vibe-coding/.github/actions/compile/js@main
+      with:
+        language: ${{ inputs.language }}
+        paths: ${{ inputs.paths }}
+
+    - name: Reject unsupported language
+      if: ${{ inputs.language != 'csharp' && inputs.language != 'js' && inputs.language != 'ts' }}
+      shell: bash
+      run: |
+        echo "::error::不支持的 language: ${{ inputs.language }}（允许 csharp / js / ts）" >&2
+        exit 1

@@ -1,0 +1,66 @@
+name: Resolve versions (JS/TS)
+description: Resolve JS/TS project versions, including semver-checks-based logical releases.
+
+inputs:
+  stage:
+    description: 'ci / dev / pre / rc'
+    required: true
+  language:
+    description: 'js / ts'
+    required: true
+  projects:
+    description: JSON array of discovered non-test JS/TS projects.
+    required: true
+  version-source:
+    description: 'auto / semver / release / value'
+    required: false
+    default: auto
+  version:
+    description: 'Version object name or explicit version string.'
+    required: false
+    default: ''
+  version-metadata:
+    description: 'Explicit version metadata without the leading +.'
+    required: false
+    default: ''
+  semver:
+    description: 'Whether to validate/process version strings as standard semver.'
+    required: false
+    default: 'false'
+
+outputs:
+  projects:
+    value: ${{ steps.resolve.outputs.projects }}
+  skip:
+    value: ${{ steps.resolve.outputs.skip }}
+  reason:
+    value: ${{ steps.resolve.outputs.reason }}
+  milestoneNumber:
+    value: ${{ steps.resolve.outputs.milestoneNumber }}
+  milestoneTitle:
+    value: ${{ steps.resolve.outputs.milestoneTitle }}
+  versionObject:
+    value: ${{ steps.resolve.outputs.versionObject }}
+  versionSource:
+    value: ${{ steps.resolve.outputs.versionSource }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: zms9110750-vibe-coding/.github/actions/setup/node@main
+
+    - name: Resolve versions
+      id: resolve
+      shell: bash
+      env:
+        STAGE: ${{ inputs.stage }}
+        LANGUAGE: ${{ inputs.language }}
+        PROJECTS: ${{ inputs.projects }}
+        VERSION_SOURCE: ${{ inputs.version-source }}
+        VERSION: ${{ inputs.version }}
+        VERSION_METADATA: ${{ inputs.version-metadata }}
+        SEMVER: ${{ inputs.semver }}
+        RUN_NUMBER: ${{ github.run_number }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/version.py"

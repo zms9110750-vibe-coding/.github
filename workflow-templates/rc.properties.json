@@ -1,0 +1,6 @@
+{
+  "name": "org-dotgithub rc release",
+  "description": "Create an rc preview release and a formal draft release when a milestone closes.",
+  "iconName": "octicon workflow",
+  "categories": ["Continuous integration", "Deployment"]
+}

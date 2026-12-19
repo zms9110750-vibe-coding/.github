@@ -1,0 +1,43 @@
+name: Publish rc preview and formal draft
+description: Create an rc preview release and a formal draft (reusing/updating an older marked draft).
+
+inputs:
+  compile-failed:
+    required: false
+    default: 'false'
+  files-directory:
+    required: true
+  draft-files-directory:
+    required: true
+  projects:
+    required: true
+  target-sha:
+    required: true
+  milestone-number:
+    required: false
+    default: ''
+  milestone-title:
+    required: false
+    default: ''
+  run-url:
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Publish rc release and draft
+      shell: bash
+      env:
+        RELEASE_MODE: rc
+        STAGE: rc
+        COMPILE_FAILED: ${{ inputs.compile-failed }}
+        FILES_DIRECTORY: ${{ inputs.files-directory }}
+        DRAFT_FILES_DIRECTORY: ${{ inputs.draft-files-directory }}
+        PROJECTS: ${{ inputs.projects }}
+        TARGET_SHA: ${{ inputs.target-sha }}
+        MILESTONE_NUMBER: ${{ inputs.milestone-number }}
+        MILESTONE_TITLE: ${{ inputs.milestone-title }}
+        RUN_URL: ${{ inputs.run-url }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/release.py"

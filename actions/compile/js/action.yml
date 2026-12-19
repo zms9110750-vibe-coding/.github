@@ -1,0 +1,30 @@
+name: Compile check (JS/TS)
+description: Build/typecheck or syntax-check discovered JS/TS projects and append the check result to the summary.
+
+inputs:
+  language:
+    description: 'js / ts'
+    required: true
+  paths:
+    description: 'Project/project-set paths; empty scans the repository.'
+    required: false
+    default: ''
+
+outputs:
+  tests-passed:
+    description: '0 (JS/TS have no standard test-project metadata).'
+    value: ${{ steps.compile.outputs.tests-passed }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: zms9110750-vibe-coding/.github/actions/setup/node@main
+
+    - name: Build and check JS/TS projects
+      id: compile
+      shell: bash
+      env:
+        LANGUAGE: ${{ inputs.language }}
+        PATHS: ${{ inputs.paths }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/compile.py"

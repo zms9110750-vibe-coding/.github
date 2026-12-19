@@ -1,0 +1,27 @@
+name: Compile check (C#)
+description: Build discovered C# projects, run removed test projects and append the passed test count to the summary.
+
+inputs:
+  paths:
+    description: 'Project/project-set paths; empty scans the repository.'
+    required: false
+    default: ''
+
+outputs:
+  tests-passed:
+    description: Number of passed tests.
+    value: ${{ steps.compile.outputs.tests-passed }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup .NET
+      uses: zms9110750-vibe-coding/.github/actions/setup/dotnet@main
+
+    - name: Build and test C# projects
+      id: compile
+      shell: bash
+      env:
+        LANGUAGE: csharp
+        PATHS: ${{ inputs.paths }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/compile.py"

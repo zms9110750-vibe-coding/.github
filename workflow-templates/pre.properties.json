@@ -1,0 +1,6 @@
+{
+  "name": "org-dotgithub pre release",
+  "description": "Create a pre preview release when a merged PR or closed issue completes its milestone.",
+  "iconName": "octicon workflow",
+  "categories": ["Continuous integration", "Deployment"]
+}

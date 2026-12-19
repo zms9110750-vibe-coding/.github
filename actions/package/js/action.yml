@@ -1,0 +1,35 @@
+name: Package JS/TS project
+description: Build with the project toolchain, set the release version and run npm pack to emit .tgz.
+
+inputs:
+  language:
+    description: 'js / ts'
+    required: true
+  kind:
+    required: true
+  project:
+    required: true
+  version:
+    required: true
+  asset-name:
+    required: true
+  output-directory:
+    required: false
+    default: dist
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: zms9110750-vibe-coding/.github/actions/setup/node@main
+
+    - name: npm pack
+      shell: bash
+      env:
+        LANGUAGE: ${{ inputs.language }}
+        KIND: ${{ inputs.kind }}
+        PROJECT: ${{ inputs.project }}
+        VERSION: ${{ inputs.version }}
+        ASSET_NAME: ${{ inputs.asset-name }}
+        OUTPUT_DIRECTORY: ${{ inputs.output-directory }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/package.py"

@@ -1,0 +1,40 @@
+# rc：关闭里程碑时，按里程碑名字判定版本作用对象后创建 rc 预览发布和正式版草稿。
+#
+# 仓库变量（与 ci.yml 相同）：
+#   DOTGITHUB_LANGUAGE / DOTGITHUB_PATHS / DOTGITHUB_MODE / DOTGITHUB_PLATFORMS /
+#   DOTGITHUB_SEMVER / DOTGITHUB_VERSION_SOURCE / DOTGITHUB_VERSION /
+#   DOTGITHUB_VERSION_METADATA
+#
+# 里程碑名字必须符合版本作用对象规则：SemVer / release / 有效版本字符串，
+# 否则不触发。rc 预览发布是 prerelease；正式版草稿使用去掉阶段后缀的正式版本，
+# tag、标题和附件均使用正式版本号，正文开头带
+# <!-- org-dotgithub:release-draft --> 标记，下一次 rc 会清理并更新未发布的草稿。
+# 正式版只能从发布草稿手动发布。编译失败时不创建 rc 预览发布和正式版草稿。
+
+name: rc
+
+on:
+  milestone:
+    types: [closed]
+
+permissions:
+  contents: write
+  actions: write
+  issues: write
+  pull-requests: read
+
+jobs:
+  rc:
+    name: rc
+    if: ${{ github.event.action == 'closed' }}
+    uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@main
+    with:
+      stage: rc
+      language: ${{ vars.DOTGITHUB_LANGUAGE || 'csharp' }}
+      paths: ${{ vars.DOTGITHUB_PATHS || '' }}
+      mode: ${{ vars.DOTGITHUB_MODE || 'runtime-dependent' }}
+      platforms: ${{ vars.DOTGITHUB_PLATFORMS || '[]' }}
+      semver: ${{ vars.DOTGITHUB_SEMVER == 'true' }}
+      version-source: ${{ vars.DOTGITHUB_VERSION_SOURCE || 'auto' }}
+      version: ${{ vars.DOTGITHUB_VERSION || '' }}
+      version-metadata: ${{ vars.DOTGITHUB_VERSION_METADATA || '' }}

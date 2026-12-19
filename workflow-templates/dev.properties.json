@@ -1,0 +1,6 @@
+{
+  "name": "org-dotgithub dev release",
+  "description": "Create a dev preview release when a PR with a version object is merged.",
+  "iconName": "octicon workflow",
+  "categories": ["Continuous integration", "Deployment"]
+}

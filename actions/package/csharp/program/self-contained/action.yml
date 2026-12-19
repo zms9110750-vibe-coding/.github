@@ -1,0 +1,37 @@
+name: Package C# self-contained program
+description: Run dotnet publish with a target RID and emit the release asset .zip.
+
+inputs:
+  project:
+    required: true
+  version:
+    required: true
+  platform:
+    description: Target runtime identifier (RID).
+    required: true
+  target-framework:
+    required: true
+  asset-name:
+    required: true
+  output-directory:
+    required: false
+    default: dist
+
+runs:
+  using: composite
+  steps:
+    - name: Setup .NET
+      uses: zms9110750-vibe-coding/.github/actions/setup/dotnet@main
+
+    - name: dotnet publish (self-contained)
+      shell: bash
+      env:
+        LANGUAGE: csharp
+        KIND: csharp-program-self-contained
+        PROJECT: ${{ inputs.project }}
+        VERSION: ${{ inputs.version }}
+        PLATFORM: ${{ inputs.platform }}
+        TARGET_FRAMEWORK: ${{ inputs.target-framework }}
+        ASSET_NAME: ${{ inputs.asset-name }}
+        OUTPUT_DIRECTORY: ${{ inputs.output-directory }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../../../scripts/package.py"

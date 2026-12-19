@@ -1,0 +1,61 @@
+# CI：PR 门禁 + PR 合并后的 ci 产物。
+#
+# 首次使用先在仓库 Settings > Secrets and variables > Actions > Variables 配置：
+#   DOTGITHUB_LANGUAGE       csharp / js / ts（模板默认 csharp，请按仓库修改）
+#   DOTGITHUB_PATHS          可选，项目/项目集路径（JSON 数组或换行分隔）
+#   DOTGITHUB_MODE           可选，runtime-dependent / self-contained（默认 runtime-dependent）
+#   DOTGITHUB_PLATFORMS      可选，自包含程序的平台列表（JSON 数组，默认 []）
+#   DOTGITHUB_SEMVER         可选，设为 true 显式声明按标准语义化版本处理版本字符串
+#   DOTGITHUB_VERSION_SOURCE 可选，auto / semver / release / value（默认 auto）
+#   DOTGITHUB_VERSION        可选，版本作用对象名字或显式版本字符串
+#   DOTGITHUB_VERSION_METADATA 可选，+ 元数据内容（不带前导 +）
+#
+# 分支保护或规则集：把作业 `compile-check` 设为 required status check。
+# 共享 workflow 无法修改仓库设置，这一步必须由仓库管理员完成。
+
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+  actions: write
+  issues: read
+  pull-requests: read
+
+jobs:
+  # 合并前门禁：编译 + 测试。作业名 compile-check 用作 required status check。
+  compile-check:
+    name: compile-check
+    if: ${{ github.event.action != 'closed' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Compile check and tests
+        uses: zms9110750-vibe-coding/.github/actions/compile@main
+        with:
+          language: ${{ vars.DOTGITHUB_LANGUAGE || 'csharp' }}
+          paths: ${{ vars.DOTGITHUB_PATHS || '' }}
+
+  # PR 合并后触发 ci：使用项目元数据版本并上传 Actions artifact（保留 90 天）。
+  ci:
+    name: ci
+    if: ${{ github.event.action == 'closed' && github.event.pull_request.merged == true }}
+    uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@main
+    with:
+      stage: ci
+      language: ${{ vars.DOTGITHUB_LANGUAGE || 'csharp' }}
+      paths: ${{ vars.DOTGITHUB_PATHS || '' }}
+      mode: ${{ vars.DOTGITHUB_MODE || 'runtime-dependent' }}
+      platforms: ${{ vars.DOTGITHUB_PLATFORMS || '[]' }}
+      semver: ${{ vars.DOTGITHUB_SEMVER == 'true' }}
+      version-source: ${{ vars.DOTGITHUB_VERSION_SOURCE || 'auto' }}
+      version: ${{ vars.DOTGITHUB_VERSION || '' }}
+      version-metadata: ${{ vars.DOTGITHUB_VERSION_METADATA || '' }}

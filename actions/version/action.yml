@@ -1,0 +1,89 @@
+name: Resolve versions
+description: >-
+  Dispatcher: apply version-object rules and compute stage/formal versions for
+  every discovered project using the language-specific action.
+
+inputs:
+  stage:
+    description: 'ci / dev / pre / rc'
+    required: true
+  language:
+    description: 'csharp / js / ts'
+    required: true
+  projects:
+    description: JSON array of discovered non-test projects.
+    required: true
+  version-source:
+    description: 'auto / semver / release / value'
+    required: false
+    default: auto
+  version:
+    description: 'Version object name or explicit version string; empty means derive from the triggering GitHub event.'
+    required: false
+    default: ''
+  version-metadata:
+    description: 'Explicit version metadata without the leading +.'
+    required: false
+    default: ''
+  semver:
+    description: 'Declare that version strings are processed as standard semantic versions.'
+    required: false
+    default: 'false'
+
+outputs:
+  projects:
+    description: JSON array of versioned projects.
+    value: ${{ steps.csharp.outputs.projects || steps.js.outputs.projects }}
+  skip:
+    description: 'true when the trigger conditions do not apply.'
+    value: ${{ steps.csharp.outputs.skip || steps.js.outputs.skip }}
+  reason:
+    description: Why the stage was skipped.
+    value: ${{ steps.csharp.outputs.reason || steps.js.outputs.reason }}
+  milestoneNumber:
+    description: Triggering milestone number when applicable.
+    value: ${{ steps.csharp.outputs.milestoneNumber || steps.js.outputs.milestoneNumber }}
+  milestoneTitle:
+    description: Triggering milestone title when applicable.
+    value: ${{ steps.csharp.outputs.milestoneTitle || steps.js.outputs.milestoneTitle }}
+  versionObject:
+    description: Version object name used for the stage.
+    value: ${{ steps.csharp.outputs.versionObject || steps.js.outputs.versionObject }}
+  versionSource:
+    description: 'Resolved version source: project / release / semver / value'
+    value: ${{ steps.csharp.outputs.versionSource || steps.js.outputs.versionSource }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve versions (C#)
+      id: csharp
+      if: ${{ inputs.language == 'csharp' }}
+      uses: zms9110750-vibe-coding/.github/actions/version/csharp@main
+      with:
+        stage: ${{ inputs.stage }}
+        projects: ${{ inputs.projects }}
+        version-source: ${{ inputs.version-source }}
+        version: ${{ inputs.version }}
+        version-metadata: ${{ inputs.version-metadata }}
+        semver: ${{ inputs.semver }}
+
+    - name: Resolve versions (JS/TS)
+      id: js
+      if: ${{ inputs.language == 'js' || inputs.language == 'ts' }}
+      uses: zms9110750-vibe-coding/.github/actions/version/js@main
+      with:
+        stage: ${{ inputs.stage }}
+        language: ${{ inputs.language }}
+        projects: ${{ inputs.projects }}
+        version-source: ${{ inputs.version-source }}
+        version: ${{ inputs.version }}
+        version-metadata: ${{ inputs.version-metadata }}
+        semver: ${{ inputs.semver }}
+
+    - name: Reject unsupported language
+      if: ${{ inputs.language != 'csharp' && inputs.language != 'js' && inputs.language != 'ts' }}
+      shell: bash
+      run: |
+        echo "::error::不支持的 language: ${{ inputs.language }}（允许 csharp / js / ts）" >&2
+        exit 1

@@ -1,0 +1,27 @@
+name: Setup .NET
+description: Install the .NET SDK, honoring the repository root global.json when present.
+
+runs:
+  using: composite
+  steps:
+    - name: Detect global.json
+      id: detect
+      shell: bash
+      run: |
+        if [ -f global.json ]; then
+          echo "global=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "global=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Setup .NET from global.json
+      if: ${{ steps.detect.outputs.global == 'true' }}
+      uses: actions/setup-dotnet@v4
+      with:
+        global-json-file: global.json
+
+    - name: Setup .NET 10
+      if: ${{ steps.detect.outputs.global != 'true' }}
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 10.0.x

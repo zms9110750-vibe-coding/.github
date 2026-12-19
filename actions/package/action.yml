@@ -1,0 +1,76 @@
+name: Package project
+description: >-
+  Dispatcher: route one package matrix entry to the C# or JS/TS packaging
+  action. The entry already carries the resolved version and asset name.
+
+inputs:
+  language:
+    description: 'csharp / js / ts'
+    required: true
+  kind:
+    description: 'csharp-library / csharp-program-framework-dependent / csharp-program-self-contained / js-package'
+    required: true
+  mode:
+    description: 'runtime-dependent / self-contained'
+    required: false
+    default: runtime-dependent
+  project:
+    description: Project metadata as JSON.
+    required: true
+  version:
+    description: Version to stamp into the package (stage version or formal draft version).
+    required: true
+  platform:
+    description: Target RID for self-contained C# programs.
+    required: false
+    default: ''
+  platform-label:
+    description: Platform segment used in the attachment name.
+    required: false
+    default: ''
+  target-framework:
+    description: Target framework for C# programs.
+    required: false
+    default: ''
+  asset-name:
+    description: Expected release asset file name.
+    required: true
+  output-directory:
+    description: Directory that receives the packaged file.
+    required: false
+    default: dist
+
+runs:
+  using: composite
+  steps:
+    - name: Package C# project
+      if: ${{ inputs.language == 'csharp' }}
+      uses: zms9110750-vibe-coding/.github/actions/package/csharp@main
+      with:
+        kind: ${{ inputs.kind }}
+        mode: ${{ inputs.mode }}
+        project: ${{ inputs.project }}
+        version: ${{ inputs.version }}
+        platform: ${{ inputs.platform }}
+        platform-label: ${{ inputs.platform-label }}
+        target-framework: ${{ inputs.target-framework }}
+        asset-name: ${{ inputs.asset-name }}
+        output-directory: ${{ inputs.output-directory }}
+
+    - name: Package JS/TS project
+      if: ${{ inputs.language == 'js' || inputs.language == 'ts' }}
+      uses: zms9110750-vibe-coding/.github/actions/package/js@main
+      with:
+        language: ${{ inputs.language }}
+        kind: ${{ inputs.kind }}
+        project: ${{ inputs.project }}
+        version: ${{ inputs.version }}
+        asset-name: ${{ inputs.asset-name }}
+        output-directory: ${{ inputs.output-directory }}
+
+    - name: Reject unsupported language
+      if: ${{ inputs.language != 'csharp' && inputs.language != 'js' && inputs.language != 'ts' }}
+      shell: bash
+      run: |
+        echo "::error::不支持的 language: ${{ inputs.language }}（允许 csharp / js / ts）" >&2
+        exit 1

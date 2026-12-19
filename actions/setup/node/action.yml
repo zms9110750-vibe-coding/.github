@@ -1,0 +1,10 @@
+name: Setup Node.js
+description: Install Node.js 24 used by the JS/TS compile, package and version actions.
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '24'

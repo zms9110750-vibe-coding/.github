@@ -1,0 +1,38 @@
+# dev：合并带版本作用对象的 PR 后创建 dev 预览发布。
+#
+# 仓库变量（与 ci.yml 相同）：
+#   DOTGITHUB_LANGUAGE / DOTGITHUB_PATHS / DOTGITHUB_MODE / DOTGITHUB_PLATFORMS /
+#   DOTGITHUB_SEMVER / DOTGITHUB_VERSION_SOURCE / DOTGITHUB_VERSION /
+#   DOTGITHUB_VERSION_METADATA
+#
+# 版本作用对象规则由共享 workflow 读取本次 PR 的里程碑与 label 自动判定：
+#   SemVer -> 逻辑发版，release -> 项目元数据，有效版本字符串 -> 直接使用。
+#   PR 没有版本作用对象、里程碑与版本 label 名字不同或名字不合法时不触发。
+
+name: dev
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+  actions: write
+  issues: write
+  pull-requests: read
+
+jobs:
+  dev:
+    name: dev
+    if: ${{ github.event.pull_request.merged == true }}
+    uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@main
+    with:
+      stage: dev
+      language: ${{ vars.DOTGITHUB_LANGUAGE || 'csharp' }}
+      paths: ${{ vars.DOTGITHUB_PATHS || '' }}
+      mode: ${{ vars.DOTGITHUB_MODE || 'runtime-dependent' }}
+      platforms: ${{ vars.DOTGITHUB_PLATFORMS || '[]' }}
+      semver: ${{ vars.DOTGITHUB_SEMVER == 'true' }}
+      version-source: ${{ vars.DOTGITHUB_VERSION_SOURCE || 'auto' }}
+      version: ${{ vars.DOTGITHUB_VERSION || '' }}
+      version-metadata: ${{ vars.DOTGITHUB_VERSION_METADATA || '' }}

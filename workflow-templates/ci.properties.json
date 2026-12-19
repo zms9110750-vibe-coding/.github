@@ -1,0 +1,6 @@
+{
+  "name": "org-dotgithub CI",
+  "description": "PR compile-check gate and merged-PR ci artifacts using the org shared workflow.",
+  "iconName": "octicon workflow",
+  "categories": ["Continuous integration"]
+}
