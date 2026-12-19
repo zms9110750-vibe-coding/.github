@@ -1253,6 +1253,64 @@ def _build_js_api_dir(project_dir: str, workspace_root: str) -> None:
         run_package_script(project_dir, workspace_root, "build")
 
 
+def _js_type_paths(project_dir: str):
+    data = read_json_file(os.path.join(project_dir, "package.json"))
+    if not isinstance(data, dict):
+        return []
+    found = []
+
+    def add(value):
+        if isinstance(value, str):
+            if value.endswith((".d.ts", ".d.mts", ".d.cts")):
+                found.append(value)
+        elif isinstance(value, list):
+            for item in value:
+                add(item)
+        elif isinstance(value, dict):
+            for item in value.values():
+                add(item)
+
+    for field in ("types", "typings"):
+        value = data.get(field)
+        if isinstance(value, str):
+            add(value)
+    exports = data.get("exports")
+    if isinstance(exports, dict) and "." in exports:
+        add(exports["."])
+    elif exports is not None:
+        add(exports)
+    return found
+
+
+def _js_api_entry(current_dir: str, baseline_dir: str) -> str:
+    candidates = []
+
+    def to_source(path: str) -> str:
+        return re.sub(r"\.d\.(ts|mts|cts)$", lambda match: "." + match.group(1), path)
+
+    for base in (current_dir, baseline_dir):
+        for raw in _js_type_paths(base):
+            path = raw.replace("\\", "/")
+            while path.startswith("./"):
+                path = path[2:]
+            candidates.append(to_source(path))
+            for prefix in ("lib/", "dist/", "build/", "out/"):
+                if path.startswith(prefix):
+                    candidates.append(to_source("src/" + path[len(prefix):]))
+            candidates.append(to_source("src/" + os.path.basename(path)))
+    candidates.extend(["src/index.ts", "src/index.tsx", "index.ts", "index.tsx"])
+    seen = set()
+    for relative in candidates:
+        while relative.startswith("./"):
+            relative = relative[2:]
+        if not relative or relative in seen:
+            continue
+        seen.add(relative)
+        if all(os.path.isfile(os.path.join(base, relative)) for base in (current_dir, baseline_dir)):
+            return relative
+    return ""
+
+
 def js_api_change(project: dict, language: str, baseline_tag: str, releases, tags) -> str:
     """Compare the current and baseline TypeScript/JavaScript type API."""
     if language == "js" and not project.get("hasTypes"):
@@ -1274,17 +1332,31 @@ def js_api_change(project: dict, language: str, baseline_tag: str, releases, tag
     _ensure_tsconfig(baseline_dir)
     try:
         log(f"运行 semver-checks: {baseline_tag}:{project['directory']} -> 当前工作区")
+        args = [
+            "npx", "--yes", "semver-checks@0.17.0",
+            "compare", baseline_dir, current_dir,
+            "--format", "json",
+        ]
         proc = run(
-            [
-                "npx", "--yes", "semver-checks@0.17.0",
-                "compare", baseline_dir, current_dir,
-                "--format", "json",
-            ],
+            args,
             cwd=current_dir,
             env={"CI": "1", "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0"},
             check=False,
         )
         output = (proc.stdout or "") + (proc.stderr or "")
+        if proc.returncode != 0 and (
+            "Could not find an entry file" in output or "Entry file not found" in output
+        ):
+            entry = _js_api_entry(current_dir, baseline_dir)
+            if entry:
+                log(f"semver-checks 自动推断入口失败，改用 --entry {entry}")
+                proc = run(
+                    args + ["--entry", entry],
+                    cwd=current_dir,
+                    env={"CI": "1", "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0"},
+                    check=False,
+                )
+                output = (proc.stdout or "") + (proc.stderr or "")
         if proc.returncode != 0:
             raise RuntimeError(f"semver-checks 失败:\n{tail(output)}")
         report = parse_json_from_output(proc.stdout or "")
