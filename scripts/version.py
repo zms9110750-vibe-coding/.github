@@ -74,7 +74,7 @@ def _classify_version_object(name: str):
     if name.lower() == "release":
         return "release", "release"
     if is_version_like(name):
-        return "value", f"value:{name}"
+        return "value", name
     return None
 
 
