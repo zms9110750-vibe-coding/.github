@@ -9,6 +9,7 @@ import os
 import sys
 
 from common import (
+    UPLOAD_URL,
     api_paginate,
     api_request,
     append_summary,
@@ -74,7 +75,7 @@ def _upload_assets(owner: str, repo: str, release_id, files):
     for path in files:
         name = os.path.basename(path)
         content_type = mimetypes.guess_type(name)[0] or "application/octet-stream"
-        upload_url = repo_path(
+        upload_url = UPLOAD_URL + repo_path(
             owner, repo, f"releases/{release_id}/assets?name={url_quote(name)}"
         )
         log(f"上传附件: {name}")
