@@ -20,9 +20,9 @@ on:
     types: [opened, synchronize, reopened, closed]
 
 permissions:
-  contents: read
+  contents: write
   actions: write
-  issues: read
+  issues: write
   pull-requests: read
 
 jobs:
