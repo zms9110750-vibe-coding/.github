@@ -1242,6 +1242,17 @@ def _ensure_tsconfig(project_dir: str):
     return path
 
 
+def _build_js_api_dir(project_dir: str, workspace_root: str) -> None:
+    data = read_json_file(os.path.join(project_dir, "package.json"))
+    scripts = data.get("scripts") if isinstance(data, dict) else None
+    if not isinstance(scripts, dict):
+        return
+    build = scripts.get("build")
+    if isinstance(build, str) and build.strip():
+        log(f"构建 API 比较项目: {project_dir}")
+        run_package_script(project_dir, workspace_root, "build")
+
+
 def js_api_change(project: dict, language: str, baseline_tag: str, releases, tags) -> str:
     """Compare the current and baseline TypeScript/JavaScript type API."""
     if language == "js" and not project.get("hasTypes"):
@@ -1256,6 +1267,8 @@ def js_api_change(project: dict, language: str, baseline_tag: str, releases, tag
     baseline_workspace = find_workspace_root(baseline_dir, baseline_root)
     install_node_dependencies(current_workspace)
     install_node_dependencies(baseline_workspace)
+    _build_js_api_dir(current_dir, current_workspace)
+    _build_js_api_dir(baseline_dir, baseline_workspace)
 
     created_current = _ensure_tsconfig(current_dir)
     _ensure_tsconfig(baseline_dir)
