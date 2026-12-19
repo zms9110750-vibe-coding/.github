@@ -19,7 +19,7 @@ runs:
   using: composite
   steps:
     - name: Setup .NET
-      uses: zms9110750-vibe-coding/.github/actions/setup/dotnet@main
+      uses: zms9110750-vibe-coding/.github/actions/setup/dotnet@yaml-test
 
     - name: Discover C# projects
       id: discover

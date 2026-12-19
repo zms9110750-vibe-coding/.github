@@ -42,7 +42,7 @@ runs:
   steps:
     - name: Package library (.nupkg)
       if: ${{ inputs.kind == 'csharp-library' }}
-      uses: zms9110750-vibe-coding/.github/actions/package/csharp/library@main
+      uses: zms9110750-vibe-coding/.github/actions/package/csharp/library@yaml-test
       with:
         project: ${{ inputs.project }}
         version: ${{ inputs.version }}
@@ -51,7 +51,7 @@ runs:
 
     - name: Package framework-dependent program (.zip)
       if: ${{ inputs.kind == 'csharp-program-framework-dependent' }}
-      uses: zms9110750-vibe-coding/.github/actions/package/csharp/program/framework-dependent@main
+      uses: zms9110750-vibe-coding/.github/actions/package/csharp/program/framework-dependent@yaml-test
       with:
         project: ${{ inputs.project }}
         version: ${{ inputs.version }}
@@ -61,7 +61,7 @@ runs:
 
     - name: Package self-contained program (.zip)
       if: ${{ inputs.kind == 'csharp-program-self-contained' }}
-      uses: zms9110750-vibe-coding/.github/actions/package/csharp/program/self-contained@main
+      uses: zms9110750-vibe-coding/.github/actions/package/csharp/program/self-contained@yaml-test
       with:
         project: ${{ inputs.project }}
         version: ${{ inputs.version }}

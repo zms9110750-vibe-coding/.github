@@ -3,7 +3,7 @@
 # 这个仓库只提供 workflow_call 入口；调用方 workflow 决定事件和触发条件。
 # 组织模板在 /workflow-templates/。也可以从项目仓库手工调用：
 #
-#   uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@main
+#   uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@yaml-test
 #   with:
 #     stage: ci
 #     language: csharp
@@ -25,7 +25,7 @@
 #   actions: write（上传/下载/清理内部 artifact）
 #   pull-requests: read、issues: read（读取版本作用对象、内联关闭 issue）
 #
-# 中心仓库的 Action 引用固定为 @main；workflow 本身可以按 @main / tag / SHA 引用。
+# 中心仓库的 Action 引用固定为 @yaml-test；workflow 本身可以按 @yaml-test / tag / SHA 引用。
 
 name: org-dotgithub pipeline
 
@@ -106,14 +106,14 @@ jobs:
 
       - name: Discover projects
         id: discover
-        uses: zms9110750-vibe-coding/.github/actions/discover@main
+        uses: zms9110750-vibe-coding/.github/actions/discover@yaml-test
         with:
           language: ${{ inputs.language }}
           paths: ${{ inputs.paths }}
 
       - name: Resolve versions
         id: version
-        uses: zms9110750-vibe-coding/.github/actions/version@main
+        uses: zms9110750-vibe-coding/.github/actions/version@yaml-test
         with:
           stage: ${{ inputs.stage }}
           language: ${{ inputs.language }}
@@ -126,7 +126,7 @@ jobs:
       - name: Build package plan
         id: plan
         if: ${{ steps.version.outputs.skip != 'true' }}
-        uses: zms9110750-vibe-coding/.github/actions/plan@main
+        uses: zms9110750-vibe-coding/.github/actions/plan@yaml-test
         with:
           stage: ${{ inputs.stage }}
           language: ${{ inputs.language }}
@@ -154,7 +154,7 @@ jobs:
           fetch-tags: true
 
       - name: Package
-        uses: zms9110750-vibe-coding/.github/actions/package@main
+        uses: zms9110750-vibe-coding/.github/actions/package@yaml-test
         with:
           language: ${{ matrix.language }}
           kind: ${{ matrix.kind }}
@@ -217,7 +217,7 @@ jobs:
           merge-multiple: true
 
       - name: Publish releases
-        uses: zms9110750-vibe-coding/.github/actions/release@main
+        uses: zms9110750-vibe-coding/.github/actions/release@yaml-test
         with:
           stage: ${{ inputs.stage }}
           compile-failed: ${{ needs.package.result != 'success' && 'true' || 'false' }}
@@ -231,6 +231,6 @@ jobs:
 
       - name: Cleanup internal artifacts
         if: ${{ always() }}
-        uses: zms9110750-vibe-coding/.github/actions/artifacts/cleanup@main
+        uses: zms9110750-vibe-coding/.github/actions/artifacts/cleanup@yaml-test
         with:
           prefix: rel-

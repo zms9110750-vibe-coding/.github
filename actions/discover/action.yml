@@ -26,14 +26,14 @@ runs:
     - name: Discover C# projects
       id: csharp
       if: ${{ inputs.language == 'csharp' }}
-      uses: zms9110750-vibe-coding/.github/actions/discover/csharp@main
+      uses: zms9110750-vibe-coding/.github/actions/discover/csharp@yaml-test
       with:
         paths: ${{ inputs.paths }}
 
     - name: Discover JS/TS projects
       id: js
       if: ${{ inputs.language == 'js' || inputs.language == 'ts' }}
-      uses: zms9110750-vibe-coding/.github/actions/discover/js@main
+      uses: zms9110750-vibe-coding/.github/actions/discover/js@yaml-test
       with:
         language: ${{ inputs.language }}
         paths: ${{ inputs.paths }}

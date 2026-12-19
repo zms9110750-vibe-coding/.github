@@ -19,7 +19,7 @@ runs:
   using: composite
   steps:
     - name: Setup Node.js
-      uses: zms9110750-vibe-coding/.github/actions/setup/node@main
+      uses: zms9110750-vibe-coding/.github/actions/setup/node@yaml-test
 
     - name: Build and check JS/TS projects
       id: compile

@@ -25,7 +25,7 @@ jobs:
   dev:
     name: dev
     if: ${{ github.event.pull_request.merged == true }}
-    uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@main
+    uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@yaml-test
     with:
       stage: dev
       language: ${{ vars.DOTGITHUB_LANGUAGE || 'csharp' }}

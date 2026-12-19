@@ -45,7 +45,7 @@ runs:
   steps:
     - name: Package C# project
       if: ${{ inputs.language == 'csharp' }}
-      uses: zms9110750-vibe-coding/.github/actions/package/csharp@main
+      uses: zms9110750-vibe-coding/.github/actions/package/csharp@yaml-test
       with:
         kind: ${{ inputs.kind }}
         mode: ${{ inputs.mode }}
@@ -59,7 +59,7 @@ runs:
 
     - name: Package JS/TS project
       if: ${{ inputs.language == 'js' || inputs.language == 'ts' }}
-      uses: zms9110750-vibe-coding/.github/actions/package/js@main
+      uses: zms9110750-vibe-coding/.github/actions/package/js@yaml-test
       with:
         language: ${{ inputs.language }}
         kind: ${{ inputs.kind }}

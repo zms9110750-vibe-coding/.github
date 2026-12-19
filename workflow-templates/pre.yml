@@ -30,7 +30,7 @@ jobs:
     if: >-
       ${{ (github.event_name == 'pull_request' && github.event.pull_request.merged == true) ||
           github.event_name == 'issues' }}
-    uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@main
+    uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@yaml-test
     with:
       stage: pre
       language: ${{ vars.DOTGITHUB_LANGUAGE || 'csharp' }}

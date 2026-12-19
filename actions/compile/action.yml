@@ -24,14 +24,14 @@ runs:
     - name: Compile check (C#)
       id: csharp
       if: ${{ inputs.language == 'csharp' }}
-      uses: zms9110750-vibe-coding/.github/actions/compile/csharp@main
+      uses: zms9110750-vibe-coding/.github/actions/compile/csharp@yaml-test
       with:
         paths: ${{ inputs.paths }}
 
     - name: Compile check (JS/TS)
       id: js
       if: ${{ inputs.language == 'js' || inputs.language == 'ts' }}
-      uses: zms9110750-vibe-coding/.github/actions/compile/js@main
+      uses: zms9110750-vibe-coding/.github/actions/compile/js@yaml-test
       with:
         language: ${{ inputs.language }}
         paths: ${{ inputs.paths }}

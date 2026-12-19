@@ -39,7 +39,7 @@ jobs:
           fetch-tags: true
 
       - name: Compile check and tests
-        uses: zms9110750-vibe-coding/.github/actions/compile@main
+        uses: zms9110750-vibe-coding/.github/actions/compile@yaml-test
         with:
           language: ${{ vars.DOTGITHUB_LANGUAGE || 'csharp' }}
           paths: ${{ vars.DOTGITHUB_PATHS || '' }}
@@ -48,7 +48,7 @@ jobs:
   ci:
     name: ci
     if: ${{ github.event.action == 'closed' && github.event.pull_request.merged == true }}
-    uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@main
+    uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@yaml-test
     with:
       stage: ci
       language: ${{ vars.DOTGITHUB_LANGUAGE || 'csharp' }}

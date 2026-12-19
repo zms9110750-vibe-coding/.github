@@ -42,7 +42,7 @@ runs:
   steps:
     - name: Publish dev/pre preview release
       if: ${{ inputs.stage == 'dev' || inputs.stage == 'pre' }}
-      uses: zms9110750-vibe-coding/.github/actions/release/prerelease@main
+      uses: zms9110750-vibe-coding/.github/actions/release/prerelease@yaml-test
       with:
         stage: ${{ inputs.stage }}
         compile-failed: ${{ inputs.compile-failed }}
@@ -55,7 +55,7 @@ runs:
 
     - name: Publish rc preview release and formal draft
       if: ${{ inputs.stage == 'rc' }}
-      uses: zms9110750-vibe-coding/.github/actions/release/rc@main
+      uses: zms9110750-vibe-coding/.github/actions/release/rc@yaml-test
       with:
         compile-failed: ${{ inputs.compile-failed }}
         files-directory: ${{ inputs.files-directory }}

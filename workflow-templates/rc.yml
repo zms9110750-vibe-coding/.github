@@ -27,7 +27,7 @@ jobs:
   rc:
     name: rc
     if: ${{ github.event.action == 'closed' }}
-    uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@main
+    uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@yaml-test
     with:
       stage: rc
       language: ${{ vars.DOTGITHUB_LANGUAGE || 'csharp' }}

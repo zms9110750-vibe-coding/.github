@@ -59,7 +59,7 @@ runs:
     - name: Resolve versions (C#)
       id: csharp
       if: ${{ inputs.language == 'csharp' }}
-      uses: zms9110750-vibe-coding/.github/actions/version/csharp@main
+      uses: zms9110750-vibe-coding/.github/actions/version/csharp@yaml-test
       with:
         stage: ${{ inputs.stage }}
         projects: ${{ inputs.projects }}
@@ -71,7 +71,7 @@ runs:
     - name: Resolve versions (JS/TS)
       id: js
       if: ${{ inputs.language == 'js' || inputs.language == 'ts' }}
-      uses: zms9110750-vibe-coding/.github/actions/version/js@main
+      uses: zms9110750-vibe-coding/.github/actions/version/js@yaml-test
       with:
         stage: ${{ inputs.stage }}
         language: ${{ inputs.language }}
