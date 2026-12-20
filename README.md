@@ -1,2 +1,80 @@
 # .github
-组织共享的开发准则、贡献指南与可复用工作流
+
+组织共享的开发准则、贡献指南与可复用工作流。
+
+## 仓库内容
+
+- `docs/`：共享工作流的设计说明。
+  - [组织根仓库说明](docs/组织根仓库说明.md)
+  - [目标平台](docs/目标平台.md)
+  - [版本](docs/版本.md)
+  - [发现内容](docs/发现内容.md)
+  - [触发与发布](docs/触发与发布.md)
+  - [C# 细则](docs/CSharp细则.md)
+  - [JS/TS 细则](docs/JS-TS细则.md)
+- `workflow-templates/`：GitHub“新建 workflow”中提供的调用方模板，包括 `org-dotgithub CI`、`org-dotgithub dev release`、`org-dotgithub pre release`、`org-dotgithub rc release`。
+- `.github/workflows/pipeline.yml`：共享 `workflow_call` 流水线。
+- `actions/`：项目发现、编译检查、版本解析、打包与发布 Action。
+- `scripts/`：流水线实际执行逻辑。
+- `profile/README.md`：组织主页说明。
+
+## 开始使用
+
+### 1. 配置仓库变量
+
+在目标仓库的 `Settings > Secrets and variables > Actions > Variables` 中添加以下变量。模板会读取这些变量，复制出的 workflow 不需要再手改语言或项目路径。
+
+| 变量 | 设置 | 说明 |
+| --- | --- | --- |
+| `DOTGITHUB_LANGUAGE` | 应设置 | 项目语言：`csharp`、`js`、`ts`。未设置时模板按 `csharp` 运行。 |
+| `DOTGITHUB_PATHS` | 可选 | 项目或项目集路径，JSON 数组或换行分隔；留空表示扫盘。 |
+| `DOTGITHUB_MODE` | 可选 | `runtime-dependent` 或 `self-contained`，默认 `runtime-dependent`。 |
+| `DOTGITHUB_PLATFORMS` | 可选 | `self-contained` 模式的平台列表，JSON 数组，默认 `[]`。 |
+| `DOTGITHUB_SEMVER` | 可选 | 设为 `true` 时，版本字符串按标准语义化版本处理。 |
+| `DOTGITHUB_VERSION_SOURCE` | 可选 | `auto`、`semver`、`release`、`value`，默认 `auto`。 |
+| `DOTGITHUB_VERSION` | 可选 | 版本作用对象名字，或 `version-source=value` 时的显式版本字符串。 |
+| `DOTGITHUB_VERSION_METADATA` | 可选 | 版本的 `+` 元数据内容，不带前导 `+`。 |
+
+`DOTGITHUB_PATHS` 示例：
+
+```text
+["packages/foo/package.json","apps/bar/App.csproj"]
+```
+
+路径相对目标仓库根目录。项目发现规则见此文档：[发现内容](docs/发现内容.md)。
+
+### 2. 添加调用方工作流
+
+在目标仓库的 GitHub “新建 workflow”中选择本组织提供的模板，或复制 `workflow-templates/` 下对应的文件：
+
+- `ci.yml`：PR 编译检查与合并后的 `ci` 产物
+- `dev.yml`：`dev` 预览发布
+- `pre.yml`：`pre` 预览发布
+- `rc.yml`：`rc` 预览发布与正式版草稿
+
+这些模板调用共享仓库的可复用工作流，并引用 `@main`。
+
+### 3. 配置权限与合并保护
+
+- 调用仓库需要允许工作流申请 `contents: write`、`actions: write`、`issues: write`、`pull-requests: read` 权限。
+- 在分支保护或规则集中，把 `compile-check` 设为必需状态检查（required status check）。该检查只由 `ci.yml` 模板提供。
+
+权限和状态检查的说明见 [触发与发布](docs/触发与发布.md)。
+
+## 阶段和版本作用对象
+
+共享流水线按调用参数分为四个阶段：
+
+| 阶段 | 触发 | 产物 |
+| --- | --- | --- |
+| `ci` | 任意 PR 合并 | Actions artifact，保留 90 天 |
+| `dev` | 带版本作用对象的 PR 合并 | dev 预览发布 |
+| `pre` | 带版本作用对象且里程碑进度已满的 PR 合并或 issue 关闭 | pre 预览发布 |
+| `rc` | 名字符合版本作用对象的里程碑关闭 | rc 预览发布与正式版草稿 |
+
+版本作用对象是里程碑名字或版本 label 名字，可以是 `SemVer`、`release` 或有效版本字符串。`+` 开头的合法元数据 label 会作为版本的 `+` 元数据。完整规则见 [版本](docs/版本.md)。
+
+## 其他说明
+
+- `workflow-test` 仓库只用于测试共享工作流，不属于共享规则的适用范围。
+- 共享工作流设计说明都在 `docs/` 中；下载、版本、平台、发布和语言细则分别见对应文档。
