@@ -12,7 +12,8 @@
 #   ci   合并任意 PR 后运行；版本固定使用项目元数据 <version>-ci.<run_number>，
 #        产物上传为 Actions artifact 并保留 90 天。
 #   dev  合并带版本作用对象的 PR；创建 dev 预览发布。
-#   pre  合并 PR 或关闭 issue，且里程碑进度已满；创建 pre 预览发布。
+#   pre  关闭 issue，且该 issue 带版本作用对象、里程碑进度已满；创建 pre 预览发布。
+#        由 PR 关闭的 issue 同样通过 issue 关闭事件触发。
 #        编译失败时继续发布成功产物，并创建 issue 设置到触发本次 pre 的里程碑。
 #   rc   关闭里程碑；创建 rc 预览发布和正式版草稿。
 #        编译失败时不创建 rc 预览发布和正式版草稿。

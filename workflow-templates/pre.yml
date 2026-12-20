@@ -1,4 +1,4 @@
-# pre：PR 合并或 issue 关闭时，里程碑进度已满则创建 pre 预览发布。
+# pre：关闭 issue 时，里程碑进度已满则创建 pre 预览发布。
 #
 # 仓库变量（与 ci.yml 相同）：
 #   DOTGITHUB_LANGUAGE / DOTGITHUB_PATHS / DOTGITHUB_MODE / DOTGITHUB_PLATFORMS /
@@ -6,15 +6,12 @@
 #   DOTGITHUB_VERSION_METADATA
 #
 # 触发对象必须带版本作用对象和里程碑，且里程碑所有 issue 已关闭。
-# 同一 PR 内联关闭多个 issue 且这些 issue 的里程碑不同时不触发；这类内联关闭由
-# PR 合并事件处理，issue 的独立关闭事件不会重复触发。
+# 由 PR 关闭的 issue 同样通过 issue 关闭事件触发。
 # 编译失败时继续发布成功产物，并创建一个 issue 设置到触发本次 pre 的里程碑。
 
 name: pre
 
 on:
-  pull_request:
-    types: [closed]
   issues:
     types: [closed]
 
@@ -27,9 +24,6 @@ permissions:
 jobs:
   pre:
     name: pre
-    if: >-
-      ${{ (github.event_name == 'pull_request' && github.event.pull_request.merged == true) ||
-          github.event_name == 'issues' }}
     uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@main
     with:
       stage: pre

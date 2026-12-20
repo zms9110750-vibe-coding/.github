@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sys
 
 from common import (
@@ -28,7 +27,6 @@ from common import (
     event_name,
     find_baseline_tag,
     get_tags,
-    graphql,
     is_strict_semver,
     is_valid_metadata,
     is_version_like,
@@ -107,21 +105,12 @@ def _primary_from_event(stage: str, event: dict):
             raise Skip("dev 阶段只在 PR 合并时触发")
         return "pr", pr, None
     if stage == "pre":
-        if name == "pull_request" and action == "closed":
-            pr = event.get("pull_request") or {}
-            if isinstance(pr, dict) and pr.get("merged") is True:
-                return "pr", pr, None
-            raise Skip("pre 阶段只在 PR 合并或 issue 关闭时触发")
-        if name == "issues" and action == "closed":
-            issue = event.get("issue") or {}
-            if not isinstance(issue, dict):
-                raise Skip("无法读取 issue 事件")
-            owner, repo = repo_owner_name()
-            number = issue.get("number")
-            if number and _issue_closed_by_merged_pr(owner, repo, int(number)):
-                raise Skip("issue 由已合并 PR 关闭，由 PR 合并事件负责触发")
-            return "issue", issue, None
-        raise Skip("pre 阶段只在 PR 合并或 issue 关闭时触发")
+        if name != "issues" or action != "closed":
+            raise Skip("pre 阶段只在 issue 关闭时触发")
+        issue = event.get("issue") or {}
+        if not isinstance(issue, dict):
+            raise Skip("无法读取 issue 事件")
+        return "issue", issue, None
     if stage == "rc":
         if name != "milestone" or action != "closed":
             raise Skip("rc 阶段只在里程碑关闭时触发")
@@ -132,145 +121,11 @@ def _primary_from_event(stage: str, event: dict):
     raise Skip(f"未支持的 stage: {stage}")
 
 
-def _issue_closed_by_merged_pr(owner: str, repo: str, issue_number: int) -> bool:
-    query = """
-    query($owner: String!, $repo: String!, $number: Int!) {
-      repository(owner: $owner, name: $repo) {
-        issue(number: $number) {
-          timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) {
-            nodes {
-              ... on ClosedEvent {
-                closer {
-                  __typename
-                  ... on PullRequest {
-                    merged
-                    repository { nameWithOwner }
-                  }
-                  ... on Commit {
-                    associatedPullRequests(first: 10) {
-                      nodes { merged repository { nameWithOwner } }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-    """
-    try:
-        data = graphql(query, {"owner": owner, "repo": repo, "number": issue_number})
-    except Exception as exc:  # noqa: BLE001
-        raise RuntimeError(f"查询 issue 关闭者失败: {exc}") from exc
-    nodes = (
-        data.get("repository", {})
-        .get("issue", {})
-        .get("timelineItems", {})
-        .get("nodes", [])
-    )
-    current_repo = f"{owner}/{repo}".lower()
-
-    def same_repo(item):
-        repository = item.get("repository") if isinstance(item, dict) else None
-        name = repository.get("nameWithOwner") if isinstance(repository, dict) else ""
-        return not name or str(name).lower() == current_repo
-
-    for node in nodes or []:
-        closer = (node or {}).get("closer")
-        if not isinstance(closer, dict):
-            continue
-        if closer.get("__typename") == "PullRequest" and closer.get("merged") is True and same_repo(closer):
-            return True
-        if closer.get("__typename") == "Commit":
-            prs = (closer.get("associatedPullRequests") or {}).get("nodes") or []
-            if any(
-                isinstance(pr, dict) and pr.get("merged") is True and same_repo(pr)
-                for pr in prs
-            ):
-                return True
-    return False
-
-
 def _milestone_is_full(owner: str, repo: str, number) -> bool:
     milestone = api_request("GET", repo_path(owner, repo, f"milestones/{number}"))
     if not isinstance(milestone, dict):
         return False
     return milestone.get("open_issues", 1) == 0 and milestone.get("closed_issues", 0) > 0
-
-
-def _closing_issue_refs_from_pr(pr: dict):
-    owner, repo = repo_owner_name()
-    number = pr.get("number")
-    query = """
-    query($owner: String!, $repo: String!, $number: Int!) {
-      repository(owner: $owner, name: $repo) {
-        pullRequest(number: $number) {
-          closingIssuesReferences(first: 100) {
-            nodes { number milestone { number } }
-          }
-        }
-      }
-    }
-    """
-    try:
-        data = graphql(query, {"owner": owner, "repo": repo, "number": int(number)})
-    except Exception as exc:  # noqa: BLE001
-        raise RuntimeError(f"查询 PR 内联关闭 issue 失败: {exc}") from exc
-    nodes = (
-        data.get("repository", {})
-        .get("pullRequest", {})
-        .get("closingIssuesReferences", {})
-        .get("nodes", [])
-    )
-    refs = {}
-    for node in nodes or []:
-        if not isinstance(node, dict) or not node.get("number"):
-            continue
-        milestone = node.get("milestone")
-        milestone_number = milestone.get("number") if isinstance(milestone, dict) else None
-        refs[int(node["number"])] = milestone_number
-    return refs
-
-
-_CLOSING_RE = re.compile(
-    r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b\s*:?\s*"
-    r"((?:[\w.-]+/[\w.-]+)?#\d+(?:\s*(?:,|and|&)\s*(?:[\w.-]+/[\w.-]+)?#\d+)*)"
-)
-
-
-def _closing_issue_refs_from_commit(pr: dict):
-    owner, repo = repo_owner_name()
-    sha = pr.get("merge_commit_sha")
-    if not sha:
-        return {}
-    commit = api_request("GET", repo_path(owner, repo, f"commits/{sha}"))
-    message = ""
-    if isinstance(commit, dict):
-        message = ((commit.get("commit") or {}).get("message") or "")
-    refs = {}
-    for match in _CLOSING_RE.finditer(message):
-        for token in re.findall(r"([\w.-]+/[\w.-]+)?#(\d+)", match.group(1)):
-            prefix, number = token
-            if prefix and prefix.lower() != f"{owner}/{repo}".lower():
-                continue
-            issue_number = int(number)
-            if issue_number in refs:
-                continue
-            issue = api_request("GET", repo_path(owner, repo, f"issues/{issue_number}"))
-            milestone = issue.get("milestone") if isinstance(issue, dict) else None
-            refs[issue_number] = milestone.get("number") if isinstance(milestone, dict) else None
-    return refs
-
-
-def _check_inline_closing_milestones(pr: dict):
-    refs = _closing_issue_refs_from_pr(pr)
-    for number, milestone in _closing_issue_refs_from_commit(pr).items():
-        refs.setdefault(number, milestone)
-    if len(refs) > 1:
-        milestones = set(refs.values())
-        if len(milestones) > 1:
-            raise Skip("同一 PR 内联关闭的多个 issue 里程碑不同，不触发 pre")
 
 
 def _resolve_metadata_override():
@@ -428,11 +283,9 @@ def main() -> int:
             primary_milestone_title = milestone.get("title") or ""
         if stage == "pre":
             if not isinstance(milestone, dict) or primary_milestone_number is None:
-                raise Skip("pre 阶段的 PR/issue 必须带有里程碑")
+                raise Skip("pre 阶段的 issue 必须带有里程碑")
             if not _milestone_is_full(owner, repo, primary_milestone_number):
                 raise Skip("里程碑进度未满")
-            if primary_kind == "pr":
-                _check_inline_closing_milestones(primary)
     if stage == "rc":
         primary_milestone_number = primary.get("number")
         primary_milestone_title = primary.get("title") or ""
