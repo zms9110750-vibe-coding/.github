@@ -527,10 +527,7 @@ def find_baseline_tag(project: dict, raw_version: str, releases, tags) -> str:
 # Node.js / package.json helpers
 # ---------------------------------------------------------------------------
 
-NODE_SKIP_DIRS = {
-    ".git", "node_modules", "dist", "lib", "build", "coverage", "out",
-    ".next", ".nuxt", ".output", ".venv", "__pycache__",
-}
+NODE_SKIP_DIRS = {".git", "node_modules"}
 
 
 def read_json_file(path: str):

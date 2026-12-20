@@ -1,6 +1,6 @@
 # .github
 
-组织共享的开发准则、贡献指南与可复用工作流。
+组织共享的可复用工作流、工作流模板与相关设计文档。
 
 ## 仓库内容
 
@@ -56,7 +56,7 @@
 
 ### 3. 配置权限与合并保护
 
-- 调用仓库需要允许工作流申请 `contents: write`、`actions: write`、`issues: write`、`pull-requests: read` 权限。
+- 调用仓库需要允许工作流申请 `contents: write`、`actions: write`、`issues: write`、`pull-requests: read` 权限；`compile-check` 作业只读取仓库，写权限仅用于发布作业。
 - 在分支保护或规则集中，把 `compile-check` 设为必需状态检查（required status check）。该检查只由 `ci.yml` 模板提供。
 
 权限和状态检查的说明见 [触发与发布](docs/触发与发布.md)。
@@ -77,4 +77,4 @@
 ## 其他说明
 
 - `workflow-test` 仓库只用于测试共享工作流，不属于共享规则的适用范围。
-- 共享工作流设计说明都在 `docs/` 中；下载、版本、平台、发布和语言细则分别见对应文档。
+- 共享工作流设计说明都在 `docs/` 中；发现、版本、平台、发布和语言细则分别见对应文档。
