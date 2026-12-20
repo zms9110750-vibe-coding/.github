@@ -28,7 +28,6 @@
 ## 共享内容
 
 - 共享文档与可复用工作流维护在 [.github](https://github.com/zms9110750-vibe-coding/.github) 仓库。
-- 共享内容的变更请在 [.github Issues](https://github.com/zms9110750-vibe-coding/.github/issues) 提出。
 - 各项目的安装、使用和开发说明见对应仓库自己的 README。
 
 ## 适用范围
