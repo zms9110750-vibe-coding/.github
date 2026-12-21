@@ -3,7 +3,7 @@
 # 这个仓库只提供 workflow_call 入口；调用方 workflow 决定事件和触发条件。
 # 组织模板在 /workflow-templates/。也可以从项目仓库手工调用：
 #
-#   uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@main
+#   uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@issues/2-test
 #   with:
 #     stage: ci
 #     language: csharp
@@ -33,7 +33,7 @@
 #   actions: write（上传/下载/清理内部 artifact）
 #   issues: read（读取版本作用对象和里程碑）
 #
-# 中心仓库的 Action 引用固定为 @main；workflow 本身可以按 @main / tag / SHA 引用。
+# 中心仓库的 Action 引用固定为 @issues/2-test；workflow 本身可以按 @issues/2-test / tag / SHA 引用。
 
 name: org-dotgithub pipeline
 
@@ -102,7 +102,7 @@ jobs:
     steps:
       - name: Resolve event gate
         id: gate
-        uses: zms9110750-vibe-coding/.github/actions/gate@main
+        uses: zms9110750-vibe-coding/.github/actions/gate@issues/2-test
         with:
           stage: ${{ inputs.stage }}
           version-source: ${{ inputs.version-source }}
@@ -134,7 +134,7 @@ jobs:
 
       - name: Discover projects
         id: discover
-        uses: zms9110750-vibe-coding/.github/actions/discover@main
+        uses: zms9110750-vibe-coding/.github/actions/discover@issues/2-test
         with:
           language: ${{ inputs.language }}
           paths: ${{ inputs.paths }}
@@ -162,7 +162,7 @@ jobs:
 
       - name: Compare logical API changes
         id: change
-        uses: zms9110750-vibe-coding/.github/actions/logical-change@main
+        uses: zms9110750-vibe-coding/.github/actions/logical-change@issues/2-test
         with:
           language: ${{ inputs.language }}
           projects: ${{ needs.discover.outputs.projects }}
@@ -195,7 +195,7 @@ jobs:
 
       - name: Resolve versions
         id: version
-        uses: zms9110750-vibe-coding/.github/actions/version@main
+        uses: zms9110750-vibe-coding/.github/actions/version@issues/2-test
         with:
           stage: ${{ inputs.stage }}
           projects: ${{ needs.discover.outputs.projects }}
@@ -222,7 +222,7 @@ jobs:
     steps:
       - name: Build compare plan
         id: plan
-        uses: zms9110750-vibe-coding/.github/actions/plan@main
+        uses: zms9110750-vibe-coding/.github/actions/plan@issues/2-test
         with:
           stage: ${{ inputs.stage }}
           purpose: compare
@@ -245,7 +245,7 @@ jobs:
         include: ${{ fromJson(needs.plan-compare.outputs.matrix || '[{"skip":true}]') }}
     steps:
       - name: Package compare artifact
-        uses: zms9110750-vibe-coding/.github/actions/package-and-upload@main
+        uses: zms9110750-vibe-coding/.github/actions/package-and-upload@issues/2-test
         with:
           ref: ${{ needs.discover.outputs.targetSha }}
           language: ${{ matrix.language }}
@@ -288,7 +288,7 @@ jobs:
 
       - name: Compare packages
         id: compare
-        uses: zms9110750-vibe-coding/.github/actions/compare@main
+        uses: zms9110750-vibe-coding/.github/actions/compare@issues/2-test
         with:
           projects: ${{ needs.version-resolve.outputs.projects }}
           compare-files-directory: dist/compare
@@ -302,7 +302,7 @@ jobs:
       actions: write
     steps:
       - name: Cleanup compare artifacts
-        uses: zms9110750-vibe-coding/.github/actions/artifacts/cleanup@main
+        uses: zms9110750-vibe-coding/.github/actions/artifacts/cleanup@issues/2-test
         with:
           prefix: rel-cmp-
 
@@ -324,7 +324,7 @@ jobs:
     steps:
       - name: Build release plan
         id: plan
-        uses: zms9110750-vibe-coding/.github/actions/plan@main
+        uses: zms9110750-vibe-coding/.github/actions/plan@issues/2-test
         with:
           stage: ${{ inputs.stage }}
           purpose: release
@@ -347,7 +347,7 @@ jobs:
         include: ${{ fromJson(needs.plan-build.outputs.matrix || '[{"skip":true}]') }}
     steps:
       - name: Package release artifact
-        uses: zms9110750-vibe-coding/.github/actions/package-and-upload@main
+        uses: zms9110750-vibe-coding/.github/actions/package-and-upload@issues/2-test
         with:
           ref: ${{ needs.discover.outputs.targetSha }}
           language: ${{ matrix.language }}
@@ -385,7 +385,7 @@ jobs:
           merge-multiple: true
 
       - name: Publish preview release
-        uses: zms9110750-vibe-coding/.github/actions/release/preview@main
+        uses: zms9110750-vibe-coding/.github/actions/release/preview@issues/2-test
         with:
           stage: ${{ inputs.stage }}
           projects: ${{ needs.plan-build.outputs.projects }}
@@ -419,7 +419,7 @@ jobs:
 
       - name: Publish rc preview release
         id: preview
-        uses: zms9110750-vibe-coding/.github/actions/release/preview@main
+        uses: zms9110750-vibe-coding/.github/actions/release/preview@issues/2-test
         with:
           stage: rc
           projects: ${{ needs.plan-build.outputs.projects }}
@@ -447,7 +447,7 @@ jobs:
           merge-multiple: true
 
       - name: Publish formal draft
-        uses: zms9110750-vibe-coding/.github/actions/release/draft@main
+        uses: zms9110750-vibe-coding/.github/actions/release/draft@issues/2-test
         with:
           projects: ${{ needs.plan-build.outputs.projects }}
           files-directory: dist/draft
@@ -468,7 +468,7 @@ jobs:
       issues: write
     steps:
       - name: Publish pre failure issue
-        uses: zms9110750-vibe-coding/.github/actions/release/failure-issue@main
+        uses: zms9110750-vibe-coding/.github/actions/release/failure-issue@issues/2-test
         with:
           milestone-number: ${{ needs.gate.outputs.milestoneNumber }}
           milestone-title: ${{ needs.gate.outputs.milestoneTitle }}
@@ -482,6 +482,7 @@ jobs:
       actions: write
     steps:
       - name: Cleanup release artifacts
-        uses: zms9110750-vibe-coding/.github/actions/artifacts/cleanup@main
+        uses: zms9110750-vibe-coding/.github/actions/artifacts/cleanup@issues/2-test
         with:
           prefix: rel-
+
