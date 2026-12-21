@@ -127,14 +127,12 @@ def test_js(language: str, paths) -> int:
         return 0
 
     failures = []
-    failure_heads = []
     workspace_errors = {}
     for workspace in sorted({item[2] for item in targets}):
         try:
             install_node_dependencies(workspace)
         except RuntimeError as exc:
             workspace_errors[workspace] = str(exc)
-            failure_heads.append("依赖安装失败")
             failures.append(
                 f"依赖安装失败 ({workspace})\n```\n{tail(str(exc), 40)}\n```"
             )
@@ -151,7 +149,6 @@ def test_js(language: str, paths) -> int:
             except RuntimeError as exc:
                 build_failed = True
                 warn(f"build 脚本失败: {project['projectPath']}: {exc}")
-                failure_heads.append(f"{project['projectPath']} 的 build 失败")
                 failures.append(
                     f"{project['projectPath']} 的 build 失败\n```\n{tail(str(exc), 40)}\n```"
                 )
@@ -166,20 +163,23 @@ def test_js(language: str, paths) -> int:
                 run_package_script(project_dir, workspace, script_name)
             except RuntimeError as exc:
                 warn(f"{script_name} 脚本失败: {project['projectPath']}: {exc}")
-                failure_heads.append(f"{project['projectPath']} 的 {script_name} 失败")
                 failures.append(
                     f"{project['projectPath']} 的 {script_name} 失败\n```\n{tail(str(exc), 40)}\n```"
                 )
 
     lines = [
         f"### 测试 ({language.upper()})",
-        f"- 测试项目数: {len(targets)}",
-        f"- 测试脚本数: {ran_scripts}",
+        f"- 测试目标项目数: {len(targets)}",
+        f"- 已执行 test/smoke 脚本数: {ran_scripts}",
     ]
     if failures:
-        lines.append("- 失败: " + "; ".join(failure_heads))
         for item in failures:
-            lines.extend(["", item])
+            head, _separator, detail = item.partition("\n")
+            lines.append(f"- {head}")
+            if detail:
+                lines.append("")
+                for detail_line in detail.splitlines():
+                    lines.append(f"  {detail_line}")
     else:
         lines.append("- 全部测试脚本通过")
     append_summary("\n".join(lines) + "\n")
