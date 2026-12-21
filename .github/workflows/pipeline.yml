@@ -1,7 +1,9 @@
 # 共享可复用工作流：ci / dev / pre / rc。
 #
 # 这个仓库只提供 workflow_call 入口；调用方 workflow 决定事件和触发条件。
-# 组织模板在 /workflow-templates/。也可以从项目仓库手工调用：
+# 组织模板在 /workflow-templates/；manual.yml 通过 workflow_dispatch 手动调用用于测试。
+# 以下阶段说明描述自动模板的事件触发；手动触发时由输入参数提供阶段和版本作用对象。
+# 也可以从项目仓库手工调用：
 #
 #   uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@main
 #   with:

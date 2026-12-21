@@ -68,6 +68,10 @@ def _metadata_from_labels(labels):
 
 def _primary_from_event(stage: str, event: dict):
     name = event_name()
+    if name == "workflow_dispatch":
+        if stage not in ("ci", "dev", "pre", "rc"):
+            raise Skip(f"未支持的 stage: {stage}")
+        return "manual", {}
     action = event.get("action")
     if stage == "ci":
         if name != "pull_request" or action != "closed":
@@ -133,6 +137,8 @@ def _single_label_metadata(labels):
 
 def _determine_version_source(stage, primary_kind, primary, explicit_source, version_input, label_meta):
     labels = _labels(primary) if primary_kind in ("pr", "issue") else []
+    if primary_kind == "manual" and explicit_source == "auto" and not version_input:
+        raise Skip("手动触发 dev/pre/rc 需要填写 version 或显式 version-source")
     if explicit_source != "auto":
         if explicit_source == "value":
             if not version_input:
@@ -203,7 +209,7 @@ def main() -> int:
 
     primary_milestone_number = None
     primary_milestone_title = ""
-    if stage in ("dev", "pre"):
+    if stage in ("dev", "pre") and primary_kind != "manual":
         milestone = primary.get("milestone") if isinstance(primary, dict) else None
         if isinstance(milestone, dict):
             primary_milestone_number = milestone.get("number")
@@ -213,7 +219,7 @@ def main() -> int:
                 raise Skip("pre 阶段的 issue 必须带有里程碑")
             if not _milestone_is_full(owner, repo, primary_milestone_number):
                 raise Skip("里程碑进度未满")
-    if stage == "rc":
+    if stage == "rc" and primary_kind != "manual":
         primary_milestone_number = primary.get("number")
         primary_milestone_title = primary.get("title") or ""
 
