@@ -3,18 +3,13 @@
 
 from __future__ import annotations
 
-import hashlib
-import io
 import json
 import mimetypes
 import os
 import sys
-import tarfile
-import zipfile
 
 from common import (
     UPLOAD_URL,
-    api_download,
     api_paginate,
     api_request,
     append_summary,
@@ -103,90 +98,6 @@ def _project_files(files, project, version):
         if rest == "" or rest[0] in "+-.":
             result.append(path)
     return result
-
-
-def _fingerprint_archive(name: str, data: bytes) -> str:
-    lower = name.lower()
-    entries = []
-    if lower.endswith((".zip", ".nupkg")):
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            for info in archive.infolist():
-                if info.is_dir():
-                    continue
-                entries.append((info.filename, hashlib.sha256(archive.read(info)).hexdigest()))
-    elif lower.endswith((".tgz", ".tar.gz")):
-        with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as archive:
-            for member in archive.getmembers():
-                if member.isdir():
-                    continue
-                if member.issym() or member.islnk():
-                    entries.append((member.name, "link:" + member.linkname))
-                elif member.isfile():
-                    extracted = archive.extractfile(member)
-                    content = extracted.read() if extracted else b""
-                    entries.append((member.name, hashlib.sha256(content).hexdigest()))
-                else:
-                    entries.append((member.name, "other"))
-    else:
-        return hashlib.sha256(data).hexdigest()
-    entries.sort()
-    digest = hashlib.sha256()
-    for entry_name, entry_digest in entries:
-        digest.update(entry_name.encode("utf-8"))
-        digest.update(b"\0")
-        digest.update(entry_digest.encode("ascii"))
-        digest.update(b"\n")
-    return digest.hexdigest()
-
-
-def _fingerprint_file(path: str) -> str:
-    with open(path, "rb") as handle:
-        return _fingerprint_archive(os.path.basename(path), handle.read())
-
-
-def _history_assets(owner: str, repo: str):
-    candidates = []
-    for release in list_releases(force=True):
-        release_id = release.get("id") or 0
-        stamp = release.get("created_at") or ""
-        for asset in release.get("assets") or []:
-            if not isinstance(asset, dict):
-                continue
-            name = asset.get("name")
-            asset_id = asset.get("id")
-            if isinstance(name, str) and name and asset_id:
-                candidates.append((stamp, release_id, asset))
-    candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
-    result = {}
-    for _stamp, _release_id, asset in candidates:
-        result.setdefault(asset["name"], asset)
-    return result
-
-
-def _asset_fingerprint(owner: str, repo: str, asset, cache):
-    asset_id = asset.get("id")
-    if asset_id in cache:
-        return cache[asset_id]
-    data = api_download(repo_path(owner, repo, f"releases/assets/{asset_id}"))
-    value = _fingerprint_archive(str(asset.get("name") or ""), data)
-    cache[asset_id] = value
-    return value
-
-
-def _project_unchanged(owner, repo, project, compare_files, history, cache, expected_assets) -> bool:
-    if not expected_assets:
-        return False
-    by_name = {os.path.basename(path): path for path in compare_files}
-    for name in expected_assets:
-        path = by_name.get(name)
-        if not path:
-            return False
-        asset = history.get(name)
-        if not asset:
-            return False
-        if _asset_fingerprint(owner, repo, asset, cache) != _fingerprint_file(path):
-            return False
-    return True
 
 
 def _body(projects, version_field: str, *, marker: bool):
@@ -353,19 +264,11 @@ def main() -> int:
     milestone_title = os.environ.get("MILESTONE_TITLE", "").strip()
     files_dir = os.environ.get("FILES_DIRECTORY", "").strip()
     draft_dir = os.environ.get("DRAFT_FILES_DIRECTORY", "").strip()
-    compare_dir = os.environ.get("COMPARE_FILES_DIRECTORY", "").strip()
-    try:
-        compare_assets_map = json.loads(os.environ.get("COMPARE_ASSETS", "") or "{}")
-    except json.JSONDecodeError as exc:
-        die(f"compare-assets 不是合法 JSON: {exc}")
-    if not isinstance(compare_assets_map, dict):
-        die("compare-assets 必须是 JSON 对象")
     release_mode = _release_mode(projects)
 
     if mode == "rc":
         rc_files = _files_in(files_dir)
         draft_files = _files_in(draft_dir)
-        compare_files = _files_in(compare_dir)
         if release_mode == "direct":
             if compile_failed:
                 log("rc 编译失败：不创建 rc 预览发布和正式版草稿")
@@ -411,12 +314,6 @@ def main() -> int:
                 die("rc 发布没有可用的 rc 产物")
             if not draft_files:
                 die("rc 正式版草稿没有可用的产物")
-        try:
-            history = _history_assets(owner, repo)
-        except Exception as exc:  # noqa: BLE001 - compare failures fall back to publishing
-            warn(f"读取历史 Release 失败，按全部已变化处理: {exc}")
-            history = {}
-        fingerprint_cache = {}
         released = []
         skipped = []
         errors = []
@@ -427,18 +324,6 @@ def main() -> int:
             if not project_rc or not project_draft:
                 skipped.append(f"{name}: 缺少产物")
                 log(f"项目缺少产物，跳过: {name}")
-                continue
-            expected_assets = compare_assets_map.get(str(name).strip()) or []
-            try:
-                unchanged = _project_unchanged(
-                    owner, repo, project, compare_files, history, fingerprint_cache, expected_assets
-                )
-            except Exception as exc:  # noqa: BLE001 - continue other product lines
-                warn(f"项目 {name} 产物比较失败，按已变化处理: {exc}")
-                unchanged = False
-            if unchanged:
-                skipped.append(f"{name}: 产物未变化")
-                log(f"项目打包产物未变化，跳过: {name}")
                 continue
             tag, title = _project_identity(project, "stageVersion")
             body = _body([project], "stageVersion", marker=False)
@@ -487,7 +372,6 @@ def main() -> int:
         return 0
 
     files = _files_in(files_dir)
-    compare_files = _files_in(compare_dir)
     release_error = None
     if release_mode == "direct":
         tag = ""
@@ -530,30 +414,12 @@ def main() -> int:
     released = []
     skipped = []
     if files:
-        try:
-            history = _history_assets(owner, repo)
-        except Exception as exc:  # noqa: BLE001 - compare failures fall back to publishing
-            warn(f"读取历史 Release 失败，按全部已变化处理: {exc}")
-            history = {}
-        fingerprint_cache = {}
         for project in projects:
             name = project.get("name") or ""
             project_files = _project_files(files, project, project.get("stageVersion"))
             if not project_files:
                 skipped.append(f"{name}: 缺少产物")
                 log(f"项目缺少产物，跳过: {name}")
-                continue
-            expected_assets = compare_assets_map.get(str(name).strip()) or []
-            try:
-                unchanged = _project_unchanged(
-                    owner, repo, project, compare_files, history, fingerprint_cache, expected_assets
-                )
-            except Exception as exc:  # noqa: BLE001 - continue other product lines
-                warn(f"项目 {name} 产物比较失败，按已变化处理: {exc}")
-                unchanged = False
-            if unchanged:
-                skipped.append(f"{name}: 产物未变化")
-                log(f"项目打包产物未变化，跳过: {name}")
                 continue
             tag, title = _project_identity(project, "stageVersion")
             body = _body([project], "stageVersion", marker=False)

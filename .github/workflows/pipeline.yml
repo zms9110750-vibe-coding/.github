@@ -19,9 +19,10 @@
 #        直接版本发布编译失败时不创建；独立发布跳过缺少产物的项目，其余项目继续。
 #
 # 不支持自包含的 JS/TS，会在 plan 阶段报错；JS/TS 依赖 Node.js 运行环境。
-# 所有发现的项目（剔除测试项目）都会参与打包。
+# 所有发现的项目（剔除测试项目）都会参与发现和版本解析。
 # 版本作用对象为有效版本字符串时，本次所有项目一起发布，版本相同；
-# 版本作用对象为 SemVer 或 release 时，每个项目独立发布，打包产物与历史相同则跳过。
+# 版本作用对象为 SemVer 或 release 时，先比较打包产物与已发布 Release（草稿不参与比较），
+# 只有变化项目才进入后续发布打包和发布流程；未变化项目不创建 tag/Release，也不占用阶段序号。
 # 调用方需要授予的 GITHUB_TOKEN 权限（只读内容用于准备，发布阶段需要写）：
 #   contents: write（发布 tag/Release）
 #   issues: write（pre 编译失败时创建 issue）
@@ -90,9 +91,7 @@ jobs:
       skip: ${{ steps.version.outputs.skip || 'false' }}
       reason: ${{ steps.version.outputs.reason }}
       releaseMode: ${{ steps.version.outputs.releaseMode }}
-      matrix: ${{ steps.plan.outputs.matrix || '[]' }}
       projects: ${{ steps.version.outputs.projects }}
-      compareAssets: ${{ steps.plan.outputs.compareAssets || '{}' }}
       targetSha: ${{ steps.target.outputs.sha }}
       milestoneNumber: ${{ steps.version.outputs.milestoneNumber }}
       milestoneTitle: ${{ steps.version.outputs.milestoneTitle }}
@@ -128,29 +127,148 @@ jobs:
           version-metadata: ${{ inputs.version-metadata }}
           semver: ${{ inputs.semver && 'true' || 'false' }}
 
-      - name: Build package plan
+  plan-compare:
+    needs: prepare
+    if: >-
+      ${{ needs.prepare.result == 'success' &&
+          needs.prepare.outputs.skip != 'true' &&
+          needs.prepare.outputs.releaseMode == 'independent' }}
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      compareAssets: ${{ steps.plan.outputs.compareAssets }}
+    steps:
+      - name: Build compare plan
         id: plan
-        if: ${{ steps.version.outputs.skip != 'true' }}
         uses: zms9110750-vibe-coding/.github/actions/plan@main
         with:
           stage: ${{ inputs.stage }}
+          purpose: compare
           language: ${{ inputs.language }}
           mode: ${{ inputs.mode }}
           platforms: ${{ inputs.platforms }}
-          projects: ${{ steps.version.outputs.projects }}
+          projects: ${{ needs.prepare.outputs.projects }}
 
-  package:
-    needs: prepare
-    if: ${{ needs.prepare.outputs.skip != 'true' }}
+  package-compare:
+    needs: [prepare, plan-compare]
+    if: ${{ needs.plan-compare.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: write
-    continue-on-error: ${{ matrix.variant == 'cmp' }}
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJson(needs.prepare.outputs.matrix) }}
+        include: ${{ fromJson(needs.plan-compare.outputs.matrix || '[{"skip":true}]') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.targetSha }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Package compare artifact
+        uses: zms9110750-vibe-coding/.github/actions/package@main
+        with:
+          language: ${{ matrix.language }}
+          kind: ${{ matrix.kind }}
+          mode: ${{ matrix.mode }}
+          project: ${{ matrix.project }}
+          version: ${{ matrix.version }}
+          platform: ${{ matrix.platform }}
+          platform-label: ${{ matrix.platformLabel }}
+          target-framework: ${{ matrix.targetFramework }}
+          asset-name: ${{ matrix.assetName }}
+          output-directory: ${{ matrix.outputDirectory }}
+
+      - name: Upload compare artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifactName }}
+          path: ${{ matrix.outputDirectory }}/*
+          retention-days: ${{ matrix.retentionDays }}
+          if-no-files-found: error
+          overwrite: true
+
+  compare:
+    needs: [prepare, plan-compare, package-compare]
+    if: >-
+      ${{ always() &&
+          needs.prepare.result == 'success' &&
+          needs.prepare.outputs.skip != 'true' &&
+          needs.prepare.outputs.releaseMode == 'independent' &&
+          needs.plan-compare.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      changedProjects: ${{ steps.compare.outputs.changedProjects }}
+      hasChanges: ${{ steps.compare.outputs.hasChanges }}
+    steps:
+      - name: Download compare artifacts
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: rel-cmp-*
+          path: dist/compare
+          merge-multiple: true
+
+      - name: Compare packages
+        id: compare
+        uses: zms9110750-vibe-coding/.github/actions/compare@main
+        with:
+          projects: ${{ needs.prepare.outputs.projects }}
+          compare-files-directory: dist/compare
+          compare-assets: ${{ needs.plan-compare.outputs.compareAssets }}
+
+      - name: Cleanup compare artifacts
+        if: ${{ always() }}
+        uses: zms9110750-vibe-coding/.github/actions/artifacts/cleanup@main
+        with:
+          prefix: rel-cmp-
+
+  plan-release:
+    needs: [prepare, compare]
+    if: >-
+      ${{ always() &&
+          needs.prepare.result == 'success' &&
+          needs.prepare.outputs.skip != 'true' &&
+          (needs.prepare.outputs.releaseMode != 'independent' ||
+           (needs.compare.result == 'success' && needs.compare.outputs.hasChanges == 'true')) }}
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      projects: ${{ steps.plan.outputs.projects }}
+    steps:
+      - name: Build release plan
+        id: plan
+        uses: zms9110750-vibe-coding/.github/actions/plan@main
+        with:
+          stage: ${{ inputs.stage }}
+          purpose: release
+          language: ${{ inputs.language }}
+          mode: ${{ inputs.mode }}
+          platforms: ${{ inputs.platforms }}
+          project-names: ${{ needs.prepare.outputs.releaseMode == 'independent' && needs.compare.outputs.changedProjects || '' }}
+          projects: ${{ needs.prepare.outputs.projects }}
+
+  package:
+    needs: [prepare, plan-release]
+    if: >-
+      ${{ needs.prepare.result == 'success' &&
+          needs.prepare.outputs.skip != 'true' &&
+          needs.plan-release.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.plan-release.outputs.matrix || '[{"skip":true}]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -183,11 +301,12 @@ jobs:
           overwrite: true
 
   publish:
-    needs: [prepare, package]
+    needs: [prepare, plan-release, package]
     if: >-
       ${{ always() &&
           needs.prepare.result == 'success' &&
           needs.prepare.outputs.skip != 'true' &&
+          needs.plan-release.result == 'success' &&
           inputs.stage != 'ci' &&
           (inputs.stage != 'rc' ||
            needs.prepare.outputs.releaseMode == 'independent' ||
@@ -224,15 +343,6 @@ jobs:
           path: dist/draft
           merge-multiple: true
 
-      - name: Download compare artifacts
-        if: ${{ inputs.stage != 'ci' }}
-        uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          pattern: rel-cmp-*
-          path: dist/compare
-          merge-multiple: true
-
       - name: Publish releases
         uses: zms9110750-vibe-coding/.github/actions/release@main
         with:
@@ -240,9 +350,7 @@ jobs:
           compile-failed: ${{ needs.package.result != 'success' && 'true' || 'false' }}
           files-directory: ${{ inputs.stage == 'rc' && 'dist/rc' || 'dist/main' }}
           draft-files-directory: dist/draft
-          compare-files-directory: dist/compare
-          compare-assets: ${{ needs.prepare.outputs.compareAssets || '{}' }}
-          projects: ${{ needs.prepare.outputs.projects }}
+          projects: ${{ needs.plan-release.outputs.projects }}
           target-sha: ${{ needs.prepare.outputs.targetSha }}
           milestone-number: ${{ needs.prepare.outputs.milestoneNumber }}
           milestone-title: ${{ needs.prepare.outputs.milestoneTitle }}

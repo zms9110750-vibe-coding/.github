@@ -1,8 +1,8 @@
 name: Publish release
 description: >-
   Dispatcher: dev/pre create a preview release; rc creates a preview release
-  and a formal draft. SemVer/release versions publish per project and skip
-  unchanged packages; direct version strings publish all projects together.
+  and a formal draft. SemVer/release versions publish per changed project;
+  direct version strings publish all projects together.
   Pre compile failures also create an issue on the triggering milestone.
 
 inputs:
@@ -20,14 +20,6 @@ inputs:
     description: Directory containing assets for the rc formal draft.
     required: false
     default: ''
-  compare-files-directory:
-    description: Directory containing assets built from compare versions for change detection.
-    required: false
-    default: ''
-  compare-assets:
-    description: JSON map of project name to expected compare asset names.
-    required: false
-    default: '{}'
   projects:
     description: JSON array of versioned projects.
     required: true
@@ -57,8 +49,6 @@ runs:
         stage: ${{ inputs.stage }}
         compile-failed: ${{ inputs.compile-failed }}
         files-directory: ${{ inputs.files-directory }}
-        compare-files-directory: ${{ inputs.compare-files-directory }}
-        compare-assets: ${{ inputs.compare-assets }}
         projects: ${{ inputs.projects }}
         target-sha: ${{ inputs.target-sha }}
         milestone-number: ${{ inputs.milestone-number }}
@@ -72,8 +62,6 @@ runs:
         compile-failed: ${{ inputs.compile-failed }}
         files-directory: ${{ inputs.files-directory }}
         draft-files-directory: ${{ inputs.draft-files-directory }}
-        compare-files-directory: ${{ inputs.compare-files-directory }}
-        compare-assets: ${{ inputs.compare-assets }}
         projects: ${{ inputs.projects }}
         target-sha: ${{ inputs.target-sha }}
         milestone-number: ${{ inputs.milestone-number }}

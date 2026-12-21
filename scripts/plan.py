@@ -46,6 +46,9 @@ def main() -> int:
     stage = os.environ.get("STAGE", "").strip()
     language = os.environ.get("LANGUAGE", "").strip()
     mode = os.environ.get("MODE", "runtime-dependent").strip()
+    purpose = os.environ.get("PURPOSE", "release").strip()
+    if purpose not in ("compare", "release"):
+        die(f"不支持的 purpose: {purpose!r}（允许 compare / release）")
     if mode not in ("runtime-dependent", "self-contained"):
         die(f"不支持的 mode: {mode!r}（允许 runtime-dependent / self-contained）")
     if language not in ("csharp", "js", "ts"):
@@ -59,6 +62,19 @@ def main() -> int:
         die(f"projects 不是合法 JSON: {exc}")
     if not isinstance(projects, list) or not projects:
         die("没有发现可打包项目")
+    raw_names = os.environ.get("PROJECT_NAMES", "").strip()
+    if raw_names:
+        try:
+            project_names = json.loads(raw_names)
+        except json.JSONDecodeError as exc:
+            die(f"project-names 不是合法 JSON: {exc}")
+        if not isinstance(project_names, list) or any(not isinstance(name, str) for name in project_names):
+            die("project-names 必须是字符串数组")
+        wanted = {name.strip() for name in project_names if name.strip()}
+        if wanted:
+            projects = [p for p in projects if str(p.get("name", "")).strip() in wanted]
+            if not projects:
+                die("project-names 没有匹配到任何项目")
     platforms = list(dict.fromkeys(parse_string_list(os.environ.get("PLATFORMS", "[]"), allow_comma=True)))
 
     release_modes = set()
@@ -76,6 +92,8 @@ def main() -> int:
     if stage != "ci" and release_modes not in ({"direct"}, {"independent"}):
         die(f"不支持的发布方式组合: {sorted(release_modes)}")
     independent = stage != "ci" and release_modes == {"independent"}
+    if purpose == "compare" and not independent:
+        die("compare 计划只用于逻辑/元数据独立发布")
 
     matrix = []
     skipped = []
@@ -165,7 +183,7 @@ def main() -> int:
                 "targetFramework": "",
             }]
 
-        if independent:
+        if purpose == "compare":
             compare_version = str(
                 project.get("compareVersion") or project.get("metadataVersion") or ""
             ).strip()
@@ -200,7 +218,8 @@ def main() -> int:
                 index += 1
             compare_assets[name_key] = project_compare_assets
 
-        for variant_name, version in _variants(stage, project):
+        variants = _variants(stage, project) if purpose == "release" else []
+        for variant_name, version in variants:
             for target in targets:
                 asset_name = asset_file_name(
                     project["name"], version, target["platformLabel"], target["extension"]
@@ -238,14 +257,15 @@ def main() -> int:
         "matrix": json.dumps(matrix, ensure_ascii=False, separators=(",", ":")),
         "skipped": json.dumps(skipped, ensure_ascii=False, separators=(",", ":")),
         "compareAssets": json.dumps(compare_assets, ensure_ascii=False, separators=(",", ":")),
+        "projects": json.dumps(projects, ensure_ascii=False, separators=(",", ":")),
         "artifactCount": str(len(matrix)),
     })
     lines = [
-        f"### 打包计划 ({stage})",
+        f"### 打包计划 ({stage} / {purpose})",
         f"- 矩阵项: {len(matrix)}",
         f"- 项目: {len(projects)}",
     ]
-    if independent:
+    if purpose == "compare":
         compare_count = sum(1 for item in matrix if item.get("variant") == "cmp")
         lines.append(f"- 变更比较矩阵项: {compare_count}")
     if skipped:
