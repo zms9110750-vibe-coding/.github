@@ -6,7 +6,8 @@
 # 必需检查，请给 compile-check 设置不同的 job name 并分别配置分支保护。
 #
 # language：csharp / js / ts
-# paths：可选，项目/项目集路径（JSON 数组或换行分隔）；留空表示扫盘
+# paths：可选，项目/项目集路径；用 JSON 数组字符串或换行分隔，'[]' 表示扫盘
+# （GitHub reusable workflow 输入不支持原生数组类型）
 # mode：runtime-dependent / self-contained
 # platforms：self-contained 模式的平台列表（JSON 数组）
 # semver：是否按标准语义化版本处理版本字符串
@@ -46,7 +47,7 @@ jobs:
         uses: zms9110750-vibe-coding/.github/actions/compile@main
         with:
           language: csharp
-          paths: ''
+          paths: '[]'
 
   # 独立测试流程：不参与 compile-check 必需状态检查，也不改变编译门禁结果。
   test:
@@ -67,7 +68,7 @@ jobs:
         uses: zms9110750-vibe-coding/.github/actions/test@main
         with:
           language: csharp
-          paths: ''
+          paths: '[]'
 
   # PR 合并后触发 ci：使用项目元数据版本并上传 Actions artifact（保留 90 天）。
   ci:
@@ -81,7 +82,7 @@ jobs:
     with:
       stage: ci
       language: csharp
-      paths: ''
+      paths: '[]'
       mode: runtime-dependent
       platforms: '[]'
       semver: false

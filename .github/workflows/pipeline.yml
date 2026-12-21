@@ -49,9 +49,9 @@ on:
         required: true
         type: string
       paths:
-        description: '项目或项目集路径，JSON 数组、JSON 字符串或换行分隔；留空则扫盘'
+        description: '项目或项目集路径，JSON 数组字符串或换行分隔；[] 表示扫盘'
         required: false
-        default: ''
+        default: '[]'
         type: string
       mode:
         description: '打包模式：runtime-dependent（依赖运行环境）或 self-contained（自包含）'

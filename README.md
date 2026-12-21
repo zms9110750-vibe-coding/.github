@@ -27,7 +27,7 @@
 | 参数 | 设置 | 说明 |
 | --- | --- | --- |
 | `language` | 必填 | `csharp`、`js`、`ts`。 |
-| `paths` | 可选 | 项目或项目集路径，JSON 数组或换行分隔；留空表示扫盘。 |
+| `paths` | 可选 | 项目或项目集路径，JSON 数组字符串或换行分隔；`[]` 表示扫盘。 |
 | `mode` | 可选 | `runtime-dependent` 或 `self-contained`，默认 `runtime-dependent`。 |
 | `platforms` | 可选 | `self-contained` 模式的平台列表，JSON 数组，默认 `[]`。 |
 | `semver` | 可选 | 设为 `true` 时，版本字符串按标准语义化版本处理。 |
@@ -40,6 +40,8 @@
 ```text
 '["packages/foo/package.json","apps/bar/App.csproj"]'
 ```
+
+GitHub Actions 的 reusable workflow 输入只支持字符串/布尔/数字，不支持原生数组，因此 `paths` 和 `platforms` 用 JSON 数组字符串传递。
 
 一个仓库有多个语言或多个项目集时，复制对应的 workflow 文件（或复制 job/调用），分别修改各自的参数。如果多份 CI 都提供必需检查，需要给 `compile-check` 设置不同的 job `name` 并分别配置分支保护。
 

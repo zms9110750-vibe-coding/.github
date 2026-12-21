@@ -34,7 +34,7 @@ jobs:
     with:
       stage: rc
       language: csharp
-      paths: ''
+      paths: '[]'
       mode: runtime-dependent
       platforms: '[]'
       semver: false
