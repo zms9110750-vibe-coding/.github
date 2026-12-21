@@ -138,18 +138,28 @@ def upload_assets(owner: str, repo: str, release_id, files):
 
 
 def create_release(owner, repo, *, target_sha, tag, title, body_text, files, draft):
+    # 始终先创建草稿再上传附件，最后才发布。启用了 immutable releases
+    # 的组织不允许在 Release 发布后再上传附件。
     payload = {
         "tag_name": tag,
         "target_commitish": target_sha,
         "name": title,
         "body": body_text,
-        "draft": draft,
+        "draft": True,
         "prerelease": not draft,
     }
     release = api_request("POST", repo_path(owner, repo, "releases"), data=payload)
     if not isinstance(release, dict) or not release.get("id"):
         die(f"创建 Release 失败: {tag}")
     upload_assets(owner, repo, release["id"], files)
+    if not draft:
+        published = api_request(
+            "PATCH",
+            repo_path(owner, repo, f"releases/{release['id']}"),
+            data={"draft": False, "prerelease": True},
+        )
+        if isinstance(published, dict) and published.get("id"):
+            release = published
     return release
 
 
