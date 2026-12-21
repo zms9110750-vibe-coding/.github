@@ -10,6 +10,7 @@
 
 ## 元数据字段
 
+- 项目名：`PackageId`；没有 `PackageId` 时使用 `AssemblyName`；两者都没有时使用 `.csproj` 文件名。文件夹名不作为项目名。
 - 版本：`Version`；NuGet 包版本为 `PackageVersion`。
 - 运行时目标：`TargetFramework`；多目标为 `TargetFrameworks`。
 - 程序/库：`OutputType`；未声明按库。
@@ -20,6 +21,7 @@
 
 - 库：`dotnet pack` 产出 `.nupkg`。
 - 程序：`dotnet publish`，产物压缩为 `.zip`。依赖运行环境时按目标框架；自包含时按平台参数，运行时取项目元数据里最新的 .NET。
+- 打包内容须可复现：相同输入产生相同内容，供与历史产物比较。
 
 ## 标准库 API 兼容与破坏判定
 

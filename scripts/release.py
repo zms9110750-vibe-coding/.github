@@ -3,13 +3,18 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import mimetypes
 import os
 import sys
+import tarfile
+import zipfile
 
 from common import (
     UPLOAD_URL,
+    api_download,
     api_paginate,
     api_request,
     append_summary,
@@ -20,6 +25,7 @@ from common import (
     now_date,
     repo_owner_name,
     repo_path,
+    sanitize_component,
     tail,
     url_quote,
     warn,
@@ -46,15 +52,139 @@ def _files_in(directory: str):
     return files
 
 
+def _release_mode(projects):
+    modes = set()
+    for project in projects:
+        mode = project.get("releaseMode")
+        if mode not in ("direct", "independent"):
+            source = project.get("versionSource")
+            if source in ("semver", "release"):
+                mode = "independent"
+            elif source == "value":
+                mode = "direct"
+            else:
+                mode = ""
+        modes.add(mode)
+    if modes == {"independent"}:
+        return "independent"
+    if modes == {"direct"}:
+        return "direct"
+    die(f"不支持的发布方式组合: {sorted(modes)}")
+
+
 def _identity(projects, version_field: str):
     versions = [project.get(version_field) or "" for project in projects]
     if not versions or any(not version for version in versions):
         die(f"项目缺少 {version_field}")
-    if len(set(versions)) == 1:
-        tag = f"v{versions[0]}"
-        return tag, tag
-    date = now_date()
-    return date, date
+    if len(set(versions)) != 1:
+        die(f"直接版本发布要求所有项目的 {version_field} 相同")
+    tag = f"v{versions[0]}"
+    return tag, tag
+
+
+def _project_identity(project, version_field: str):
+    version = project.get(version_field) or ""
+    if not version:
+        die(f"项目缺少 {version_field}: {project.get('projectPath', '')}")
+    return f"{project.get('name')}/v{version}", f"{project.get('name')} v{version}"
+
+
+def _project_files(files, project, version):
+    version = str(version or "").strip()
+    if not version:
+        return []
+    prefix = f"{sanitize_component(project.get('name', ''))}v{version}"
+    result = []
+    for path in files:
+        name = os.path.basename(path)
+        if not name.startswith(prefix):
+            continue
+        rest = name[len(prefix):]
+        if rest == "" or rest[0] in "+-.":
+            result.append(path)
+    return result
+
+
+def _fingerprint_archive(name: str, data: bytes) -> str:
+    lower = name.lower()
+    entries = []
+    if lower.endswith((".zip", ".nupkg")):
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            for info in archive.infolist():
+                if info.is_dir():
+                    continue
+                entries.append((info.filename, hashlib.sha256(archive.read(info)).hexdigest()))
+    elif lower.endswith((".tgz", ".tar.gz")):
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as archive:
+            for member in archive.getmembers():
+                if member.isdir():
+                    continue
+                if member.issym() or member.islnk():
+                    entries.append((member.name, "link:" + member.linkname))
+                elif member.isfile():
+                    extracted = archive.extractfile(member)
+                    content = extracted.read() if extracted else b""
+                    entries.append((member.name, hashlib.sha256(content).hexdigest()))
+                else:
+                    entries.append((member.name, "other"))
+    else:
+        return hashlib.sha256(data).hexdigest()
+    entries.sort()
+    digest = hashlib.sha256()
+    for entry_name, entry_digest in entries:
+        digest.update(entry_name.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(entry_digest.encode("ascii"))
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
+def _fingerprint_file(path: str) -> str:
+    with open(path, "rb") as handle:
+        return _fingerprint_archive(os.path.basename(path), handle.read())
+
+
+def _history_assets(owner: str, repo: str):
+    candidates = []
+    for release in list_releases(force=True):
+        release_id = release.get("id") or 0
+        stamp = release.get("created_at") or ""
+        for asset in release.get("assets") or []:
+            if not isinstance(asset, dict):
+                continue
+            name = asset.get("name")
+            asset_id = asset.get("id")
+            if isinstance(name, str) and name and asset_id:
+                candidates.append((stamp, release_id, asset))
+    candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    result = {}
+    for _stamp, _release_id, asset in candidates:
+        result.setdefault(asset["name"], asset)
+    return result
+
+
+def _asset_fingerprint(owner: str, repo: str, asset, cache):
+    asset_id = asset.get("id")
+    if asset_id in cache:
+        return cache[asset_id]
+    data = api_download(repo_path(owner, repo, f"releases/assets/{asset_id}"))
+    value = _fingerprint_archive(str(asset.get("name") or ""), data)
+    cache[asset_id] = value
+    return value
+
+
+def _project_unchanged(owner, repo, project, compare_files, history, cache) -> bool:
+    version = project.get("metadataVersion") or ""
+    files = _project_files(compare_files, project, version)
+    if not files:
+        return False
+    for path in files:
+        asset = history.get(os.path.basename(path))
+        if not asset:
+            return False
+        if _asset_fingerprint(owner, repo, asset, cache) != _fingerprint_file(path):
+            return False
+    return True
 
 
 def _body(projects, version_field: str, *, marker: bool):
@@ -116,12 +246,14 @@ def _delete_all_assets(owner, repo, release_id):
             api_request("DELETE", repo_path(owner, repo, f"releases/assets/{asset['id']}"))
 
 
-def _create_or_update_draft(owner, repo, *, target_sha, tag, title, body, files):
+def _create_or_update_draft(owner, repo, *, target_sha, tag, title, body, files, prefix=""):
     releases = list_releases(force=True)
     drafts = [
         release
         for release in releases
-        if release.get("draft") and (release.get("body") or "").startswith(DRAFT_MARKER)
+        if release.get("draft")
+        and (release.get("body") or "").startswith(DRAFT_MARKER)
+        and (not prefix or str(release.get("tag_name") or "").startswith(prefix))
     ]
     if drafts:
         drafts.sort(key=lambda release: (release.get("created_at") or "", release.get("id") or 0))
@@ -214,68 +346,196 @@ def main() -> int:
     milestone_title = os.environ.get("MILESTONE_TITLE", "").strip()
     files_dir = os.environ.get("FILES_DIRECTORY", "").strip()
     draft_dir = os.environ.get("DRAFT_FILES_DIRECTORY", "").strip()
+    compare_dir = os.environ.get("COMPARE_FILES_DIRECTORY", "").strip()
+    release_mode = _release_mode(projects)
 
     if mode == "rc":
         rc_files = _files_in(files_dir)
         draft_files = _files_in(draft_dir)
-        if compile_failed:
-            log("rc 编译失败：不创建 rc 预览发布和正式版草稿")
-            append_summary("### rc 发布\n- 编译失败，未创建 Release 和正式版草稿\n")
-            return 0
-        if not rc_files:
-            die("rc 发布没有可用的 rc 产物")
-        if not draft_files:
-            die("rc 正式版草稿没有可用的产物")
-        tag, title = _identity(projects, "stageVersion")
-        body = _body(projects, "stageVersion", marker=False)
-        log(f"创建 rc 预览发布: {tag}")
-        rc_release = _create_release(
-            owner, repo,
-            target_sha=target_sha,
-            tag=tag,
-            title=title,
-            body=body,
-            files=rc_files,
-            draft=False,
-        )
-        formal_tag, formal_title = _identity(projects, "formalVersion")
-        formal_body = _body(projects, "formalVersion", marker=True)
-        log(f"创建或更新正式版草稿: {formal_tag}")
-        draft_id = _create_or_update_draft(
-            owner, repo,
-            target_sha=target_sha,
-            tag=formal_tag,
-            title=formal_title,
-            body=formal_body,
-            files=draft_files,
-        )
-        append_summary(
-            f"### rc 发布\n- rc 预览发布: `{tag}` (#{rc_release.get('id')})\n"
-            f"- 正式版草稿: `{formal_tag}` (#{draft_id})\n"
-        )
-        return 0
-
-    files = _files_in(files_dir)
-    release_error = None
-    tag = ""
-    if files:
-        tag, title = _identity(projects, "stageVersion")
-        body = _body(projects, "stageVersion", marker=False)
-        log(f"创建 {stage} 预览发布: {tag}")
-        try:
-            release = _create_release(
+        compare_files = _files_in(compare_dir)
+        if release_mode == "direct":
+            if compile_failed:
+                log("rc 编译失败：不创建 rc 预览发布和正式版草稿")
+                append_summary("### rc 发布\n- 编译失败，未创建 Release 和正式版草稿\n")
+                return 0
+            if not rc_files:
+                die("rc 发布没有可用的 rc 产物")
+            if not draft_files:
+                die("rc 正式版草稿没有可用的产物")
+            tag, title = _identity(projects, "stageVersion")
+            body = _body(projects, "stageVersion", marker=False)
+            log(f"创建 rc 预览发布: {tag}")
+            rc_release = _create_release(
                 owner, repo,
                 target_sha=target_sha,
                 tag=tag,
                 title=title,
                 body=body,
-                files=files,
+                files=rc_files,
                 draft=False,
             )
-            log(f"已创建预览发布: {release.get('html_url') or tag}")
-        except Exception as exc:  # noqa: BLE001 - keep going to create the pre issue
-            release_error = exc
-            error(f"创建预览发布失败: {exc}")
+            formal_tag, formal_title = _identity(projects, "formalVersion")
+            formal_body = _body(projects, "formalVersion", marker=True)
+            log(f"创建或更新正式版草稿: {formal_tag}")
+            draft_id = _create_or_update_draft(
+                owner, repo,
+                target_sha=target_sha,
+                tag=formal_tag,
+                title=formal_title,
+                body=formal_body,
+                files=draft_files,
+            )
+            append_summary(
+                f"### rc 发布\n- rc 预览发布: `{tag}` (#{rc_release.get('id')})\n"
+                f"- 正式版草稿: `{formal_tag}` (#{draft_id})\n"
+            )
+            return 0
+
+        if compile_failed:
+            log("rc 编译失败：按项目跳过缺少产物的项目")
+        else:
+            if not rc_files:
+                die("rc 发布没有可用的 rc 产物")
+            if not draft_files:
+                die("rc 正式版草稿没有可用的产物")
+        history = _history_assets(owner, repo)
+        fingerprint_cache = {}
+        released = []
+        skipped = []
+        errors = []
+        for project in projects:
+            name = project.get("name") or ""
+            project_rc = _project_files(rc_files, project, project.get("stageVersion"))
+            project_draft = _project_files(draft_files, project, project.get("formalVersion"))
+            if not project_rc or not project_draft:
+                skipped.append(f"{name}: 缺少产物")
+                log(f"项目缺少产物，跳过: {name}")
+                continue
+            if _project_unchanged(owner, repo, project, compare_files, history, fingerprint_cache):
+                skipped.append(f"{name}: 产物未变化")
+                log(f"项目打包产物未变化，跳过: {name}")
+                continue
+            tag, title = _project_identity(project, "stageVersion")
+            body = _body([project], "stageVersion", marker=False)
+            try:
+                log(f"创建 rc 预览发布: {tag}")
+                rc_release = _create_release(
+                    owner, repo,
+                    target_sha=target_sha,
+                    tag=tag,
+                    title=title,
+                    body=body,
+                    files=project_rc,
+                    draft=False,
+                )
+                formal_tag, formal_title = _project_identity(project, "formalVersion")
+                formal_body = _body([project], "formalVersion", marker=True)
+                log(f"创建或更新正式版草稿: {formal_tag}")
+                draft_id = _create_or_update_draft(
+                    owner, repo,
+                    target_sha=target_sha,
+                    tag=formal_tag,
+                    title=formal_title,
+                    body=formal_body,
+                    files=project_draft,
+                    prefix=f"{name}/v",
+                )
+                released.append((name, tag, rc_release, formal_tag, draft_id))
+            except Exception as exc:  # noqa: BLE001 - continue other product lines
+                errors.append(exc)
+                error(f"发布项目失败: {name}: {exc}")
+
+        lines = ["### rc 发布"]
+        if released:
+            for name, tag, rc_release, formal_tag, draft_id in released:
+                lines.append(
+                    f"- `{name}`: rc 预览 `{tag}` (#{rc_release.get('id')})，"
+                    f"正式版草稿 `{formal_tag}` (#{draft_id})"
+                )
+        else:
+            lines.append("- 没有需要发布的产物")
+        if skipped:
+            lines.append("- 跳过: " + "; ".join(skipped))
+        append_summary("\n".join(lines) + "\n")
+        if errors:
+            raise errors[0]
+        return 0
+
+    files = _files_in(files_dir)
+    compare_files = _files_in(compare_dir)
+    release_error = None
+    if release_mode == "direct":
+        tag = ""
+        if files:
+            tag, title = _identity(projects, "stageVersion")
+            body = _body(projects, "stageVersion", marker=False)
+            log(f"创建 {stage} 预览发布: {tag}")
+            try:
+                release = _create_release(
+                    owner, repo,
+                    target_sha=target_sha,
+                    tag=tag,
+                    title=title,
+                    body=body,
+                    files=files,
+                    draft=False,
+                )
+                log(f"已创建预览发布: {release.get('html_url') or tag}")
+            except Exception as exc:  # noqa: BLE001 - keep going to create the pre issue
+                release_error = exc
+                error(f"创建预览发布失败: {exc}")
+        else:
+            if compile_failed:
+                log("编译失败且没有成功产物，跳过预览发布")
+            else:
+                die("没有可发布的产物")
+
+        if stage == "pre" and compile_failed:
+            _create_pre_issue(owner, repo, milestone_number, milestone_title, run_url)
+
+        append_summary(
+            f"### {stage} 发布\n"
+            + (f"- 预览发布: `{tag}`\n" if files and not release_error else "- 预览发布: 未创建\n")
+            + (f"- 编译失败: 是\n" if compile_failed else "- 编译失败: 否\n")
+        )
+        if release_error is not None:
+            raise release_error
+        return 0
+
+    released = []
+    skipped = []
+    if files:
+        history = _history_assets(owner, repo)
+        fingerprint_cache = {}
+        for project in projects:
+            name = project.get("name") or ""
+            project_files = _project_files(files, project, project.get("stageVersion"))
+            if not project_files:
+                skipped.append(f"{name}: 缺少产物")
+                log(f"项目缺少产物，跳过: {name}")
+                continue
+            if _project_unchanged(owner, repo, project, compare_files, history, fingerprint_cache):
+                skipped.append(f"{name}: 产物未变化")
+                log(f"项目打包产物未变化，跳过: {name}")
+                continue
+            tag, title = _project_identity(project, "stageVersion")
+            body = _body([project], "stageVersion", marker=False)
+            log(f"创建 {stage} 预览发布: {tag}")
+            try:
+                release = _create_release(
+                    owner, repo,
+                    target_sha=target_sha,
+                    tag=tag,
+                    title=title,
+                    body=body,
+                    files=project_files,
+                    draft=False,
+                )
+                log(f"已创建预览发布: {release.get('html_url') or tag}")
+                released.append((name, tag))
+            except Exception as exc:  # noqa: BLE001 - continue other product lines
+                release_error = exc
+                error(f"创建预览发布失败: {name}: {exc}")
     else:
         if compile_failed:
             log("编译失败且没有成功产物，跳过预览发布")
@@ -285,11 +545,16 @@ def main() -> int:
     if stage == "pre" and compile_failed:
         _create_pre_issue(owner, repo, milestone_number, milestone_title, run_url)
 
-    append_summary(
-        f"### {stage} 发布\n"
-        + (f"- 预览发布: `{tag}`\n" if files and not release_error else "- 预览发布: 未创建\n")
-        + (f"- 编译失败: 是\n" if compile_failed else "- 编译失败: 否\n")
-    )
+    lines = [f"### {stage} 发布"]
+    if released:
+        for name, tag in released:
+            lines.append(f"- `{name}` 预览发布: `{tag}`")
+    else:
+        lines.append("- 预览发布: 未创建")
+    if skipped:
+        lines.append("- 跳过: " + "; ".join(skipped))
+    lines.append("- 编译失败: 是" if compile_failed else "- 编译失败: 否")
+    append_summary("\n".join(lines) + "\n")
     if release_error is not None:
         raise release_error
     return 0

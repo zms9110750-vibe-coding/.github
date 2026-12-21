@@ -61,10 +61,27 @@ def main() -> int:
         die("没有发现可打包项目")
     platforms = list(dict.fromkeys(parse_string_list(os.environ.get("PLATFORMS", "[]"), allow_comma=True)))
 
+    release_modes = set()
+    for project in projects:
+        release_mode = project.get("releaseMode")
+        if release_mode not in ("direct", "independent"):
+            source = project.get("versionSource")
+            if source in ("semver", "release"):
+                release_mode = "independent"
+            elif source == "value":
+                release_mode = "direct"
+            else:
+                release_mode = ""
+        release_modes.add(release_mode)
+    if stage != "ci" and release_modes not in ({"direct"}, {"independent"}):
+        die(f"不支持的发布方式组合: {sorted(release_modes)}")
+    independent = stage != "ci" and release_modes == {"independent"}
+
     matrix = []
     skipped = []
     seen_names = set()
     seen_assets = set()
+    seen_compare_assets = set()
     index = 0
 
     for project in projects:
@@ -147,6 +164,36 @@ def main() -> int:
                 "targetFramework": "",
             }]
 
+        if independent:
+            compare_version = str(project.get("metadataVersion") or "").strip()
+            if not compare_version:
+                die(f"独立发布缺少项目元数据版本: {project['projectPath']}")
+            for target in targets:
+                compare_asset = asset_file_name(
+                    project["name"], compare_version, target["platformLabel"], target["extension"]
+                )
+                if compare_asset in seen_compare_assets:
+                    die(f"比较产物附件名冲突: {compare_asset}")
+                seen_compare_assets.add(compare_asset)
+                artifact_name = f"rel-cmp-{index:04d}"
+                matrix.append({
+                    "index": index,
+                    "language": language,
+                    "kind": target["kind"],
+                    "mode": mode,
+                    "variant": "cmp",
+                    "version": compare_version,
+                    "platform": target["platform"],
+                    "platformLabel": target["platformLabel"],
+                    "targetFramework": target["targetFramework"],
+                    "assetName": compare_asset,
+                    "artifactName": artifact_name,
+                    "outputDirectory": "dist",
+                    "retentionDays": 1,
+                    "project": json.dumps(project, ensure_ascii=False, separators=(",", ":")),
+                })
+                index += 1
+
         for variant_name, version in _variants(stage, project):
             for target in targets:
                 asset_name = asset_file_name(
@@ -191,6 +238,9 @@ def main() -> int:
         f"- 矩阵项: {len(matrix)}",
         f"- 项目: {len(projects)}",
     ]
+    if independent:
+        compare_count = sum(1 for item in matrix if item.get("variant") == "cmp")
+        lines.append(f"- 变更比较矩阵项: {compare_count}")
     if skipped:
         lines.append("- 跳过的平台:")
         for item in skipped:

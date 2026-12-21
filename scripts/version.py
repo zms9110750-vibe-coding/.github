@@ -313,6 +313,13 @@ def main() -> int:
     if stage == "ci" and not run_number:
         die("ci 需要 run-number")
 
+    if stage == "ci":
+        release_mode = ""
+    elif source in ("semver", "release"):
+        release_mode = "independent"
+    else:
+        release_mode = "direct"
+
     baseline_cache = {}
     resolved = []
     for project in projects:
@@ -356,7 +363,10 @@ def main() -> int:
             formal_version = join_version(core, metadata)
             if semver_required and not is_strict_semver(formal_version):
                 die(f"生成的标准语义化版本不合法: {formal_version}")
-            n = stage_sequence(core, stage, tags, releases)
+            n = stage_sequence(
+                core, stage, tags, releases,
+                project.get("name", "") if release_mode == "independent" else "",
+            )
             stage_version = join_version(f"{core}-{stage}.{n}", metadata)
             if semver_required and not is_strict_semver(stage_version):
                 die(f"生成的标准语义化阶段版本不合法: {stage_version}")
@@ -364,6 +374,8 @@ def main() -> int:
         enriched = dict(project)
         enriched.update({
             "versionSource": item_source,
+            "releaseMode": release_mode,
+            "metadataVersion": raw,
             "versionObject": object_name if stage != "ci" else "",
             "versionCore": core,
             "metadata": metadata,

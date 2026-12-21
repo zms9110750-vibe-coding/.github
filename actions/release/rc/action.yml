@@ -9,6 +9,9 @@ inputs:
     required: true
   draft-files-directory:
     required: true
+  compare-files-directory:
+    required: false
+    default: ''
   projects:
     required: true
   target-sha:
@@ -34,6 +37,7 @@ runs:
         COMPILE_FAILED: ${{ inputs.compile-failed }}
         FILES_DIRECTORY: ${{ inputs.files-directory }}
         DRAFT_FILES_DIRECTORY: ${{ inputs.draft-files-directory }}
+        COMPARE_FILES_DIRECTORY: ${{ inputs.compare-files-directory }}
         PROJECTS: ${{ inputs.projects }}
         TARGET_SHA: ${{ inputs.target-sha }}
         MILESTONE_NUMBER: ${{ inputs.milestone-number }}

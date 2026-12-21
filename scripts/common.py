@@ -245,6 +245,32 @@ def api_request(method: str, path: str, data=None, raw=None, headers=None):
         return payload.decode("utf-8", "replace")
 
 
+def api_download(path: str) -> bytes:
+    if path.startswith("http://") or path.startswith("https://"):
+        url = path
+    else:
+        url = API_URL + "/" + path.lstrip("/")
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/octet-stream",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "org-dotgithub",
+            "Authorization": f"Bearer {_token()}",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=300) as response:
+            return response.read()
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")
+        raise RuntimeError(
+            f"GitHub API 下载失败: GET {url} 失败: HTTP {exc.code}\n{tail(detail, 40)}"
+        ) from exc
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"GitHub API 下载连接失败: {exc}") from exc
+
+
 def api_paginate(path: str):
     results = []
     separator = "&" if "?" in path else "?"
@@ -465,14 +491,25 @@ def logical_bump(core: str, change: str) -> str:
     return f"0.{minor}.{patch + 1}"
 
 
-def stage_sequence(core: str, stage: str, tags, releases) -> int:
+def stage_sequence(core: str, stage: str, tags, releases, project_name: str = "") -> int:
     """Return the next sequence for <core>-<stage>.<n> (starts at 0)."""
-    tag_re = re.compile(
-        r"^v" + re.escape(core) + r"-" + re.escape(stage) + r"\.(\d+)(?:\+.*)?$"
-    )
-    asset_re = re.compile(
-        r"v" + re.escape(core) + r"-" + re.escape(stage) + r"\.(\d+)(?=[+.\-]|$)"
-    )
+    if project_name:
+        tag_prefix = f"{project_name}/v"
+        tag_re = re.compile(
+            r"^" + re.escape(tag_prefix + core) + r"-" + re.escape(stage)
+            + r"\.(\d+)(?:\+.*)?$"
+        )
+        asset_prefix = f"{sanitize_component(project_name)}v{core}-{stage}."
+        asset_re = re.compile(
+            r"^" + re.escape(asset_prefix) + r"(\d+)(?=[+.\-]|$)"
+        )
+    else:
+        tag_re = re.compile(
+            r"^v" + re.escape(core) + r"-" + re.escape(stage) + r"\.(\d+)(?:\+.*)?$"
+        )
+        asset_re = re.compile(
+            r"v" + re.escape(core) + r"-" + re.escape(stage) + r"\.(\d+)(?=[+.\-]|$)"
+        )
     maximum = -1
     for tag in tags:
         match = tag_re.match(tag)

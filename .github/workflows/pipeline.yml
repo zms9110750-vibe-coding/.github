@@ -19,7 +19,9 @@
 #        编译失败时不创建 rc 预览发布和正式版草稿。
 #
 # 不支持自包含的 JS/TS，会在 plan 阶段报错；JS/TS 依赖 Node.js 运行环境。
-# 所有发现的项目（剔除测试项目）都会参与打包，不做变更检测。
+# 所有发现的项目（剔除测试项目）都会参与打包。
+# 版本作用对象为有效版本字符串时，本次所有项目一起发布，版本相同；
+# 版本作用对象为 SemVer 或 release 时，每个项目独立发布，打包产物与历史相同则跳过。
 # 调用方需要授予的 GITHUB_TOKEN 权限（只读内容用于准备，发布阶段需要写）：
 #   contents: write（发布 tag/Release）
 #   issues: write（pre 编译失败时创建 issue）
@@ -217,6 +219,15 @@ jobs:
           path: dist/draft
           merge-multiple: true
 
+      - name: Download compare artifacts
+        if: ${{ inputs.stage != 'ci' }}
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: rel-cmp-*
+          path: dist/compare
+          merge-multiple: true
+
       - name: Publish releases
         uses: zms9110750-vibe-coding/.github/actions/release@main
         with:
@@ -224,6 +235,7 @@ jobs:
           compile-failed: ${{ needs.package.result != 'success' && 'true' || 'false' }}
           files-directory: ${{ inputs.stage == 'rc' && 'dist/rc' || 'dist' }}
           draft-files-directory: dist/draft
+          compare-files-directory: dist/compare
           projects: ${{ needs.prepare.outputs.projects }}
           target-sha: ${{ needs.prepare.outputs.targetSha }}
           milestone-number: ${{ needs.prepare.outputs.milestoneNumber }}
