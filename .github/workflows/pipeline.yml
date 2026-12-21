@@ -210,7 +210,8 @@ jobs:
   plan-compare:
     needs: [gate, version-resolve]
     if: >-
-      ${{ needs.version-resolve.result == 'success' &&
+      ${{ always() &&
+          needs.version-resolve.result == 'success' &&
           needs.gate.outputs.releaseMode == 'independent' }}
     runs-on: ubuntu-latest
     permissions:
@@ -232,7 +233,7 @@ jobs:
 
   package-compare:
     needs: [discover, plan-compare]
-    if: ${{ needs.plan-compare.result == 'success' }}
+    if: ${{ always() && needs.plan-compare.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -335,7 +336,7 @@ jobs:
 
   package:
     needs: [discover, plan-build]
-    if: ${{ needs.plan-build.result == 'success' && needs.discover.result == 'success' }}
+    if: ${{ always() && needs.plan-build.result == 'success' && needs.discover.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -428,7 +429,8 @@ jobs:
   publish-rc-draft:
     needs: [discover, plan-build, publish-rc-preview]
     if: >-
-      ${{ needs.publish-rc-preview.result == 'success' &&
+      ${{ always() &&
+          needs.publish-rc-preview.result == 'success' &&
           needs.publish-rc-preview.outputs.publishedProjects != '' &&
           needs.publish-rc-preview.outputs.publishedProjects != '[]' }}
     runs-on: ubuntu-latest
