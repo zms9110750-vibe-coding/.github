@@ -4,6 +4,7 @@
 # 参数属于这份 workflow 文件，不依赖仓库变量。一个仓库有多个语言或多个项目集时，
 # 可以复制本 workflow 文件或复制 job/调用，分别配置不同参数；如果多份 CI 都提供
 # 必需检查，请给 compile-check 设置不同的 job name 并分别配置分支保护。
+# compile-check 和 test job 只接受 language、paths；其余参数只在 ci job 使用。
 #
 # language：csharp / js / ts
 # paths：可选，项目/项目集路径；用 JSON 数组字符串或换行分隔，'[]' 表示扫盘

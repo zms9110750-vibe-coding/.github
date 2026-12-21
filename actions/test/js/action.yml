@@ -1,23 +1,26 @@
 name: Test (JS/TS)
-description: Record that JS/TS has no standard test-project metadata.
+description: Run package test/smoke scripts for discovered JS/TS projects.
 
 inputs:
   language:
     description: 'js / ts'
     required: true
   paths:
-    description: 'Project/project-set paths; empty scans the repository.'
+    description: 'Project/project-set paths; empty or [] scans the repository.'
     required: false
     default: ''
 
 outputs:
   tests-passed:
-    description: '0 (JS/TS have no standard test-project metadata).'
+    description: '0 (JS/TS test scripts do not expose a standard passed-test count).'
     value: ${{ steps.test.outputs.tests-passed }}
 
 runs:
   using: composite
   steps:
+    - name: Setup Node.js
+      uses: zms9110750-vibe-coding/.github/actions/setup/node@main
+
     - name: Run JS/TS tests
       id: test
       shell: bash

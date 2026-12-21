@@ -6,7 +6,7 @@ inputs:
     description: 'csharp / js / ts'
     required: true
   paths:
-    description: 'Project/project-set paths; empty scans the repository.'
+    description: 'Project/project-set paths; empty or [] scans the repository.'
     required: false
     default: ''
 

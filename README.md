@@ -29,7 +29,7 @@
 | `language` | 必填 | `csharp`、`js`、`ts`。 |
 | `paths` | 可选 | 项目或项目集路径，JSON 数组字符串或换行分隔；`[]` 表示扫盘。 |
 | `mode` | 可选 | `runtime-dependent` 或 `self-contained`，默认 `runtime-dependent`。 |
-| `platforms` | 可选 | `self-contained` 模式的平台列表，JSON 数组，默认 `[]`。 |
+| `platforms` | 可选 | `self-contained` 模式的平台列表，JSON 数组，默认 `[]`；`mode: self-contained` 时必须非空。 |
 | `semver` | 可选 | 设为 `true` 时，版本字符串按标准语义化版本处理。 |
 | `version-source` | 可选 | `auto`、`semver`、`release`、`value`，默认 `auto`。 |
 | `version` | 可选 | 版本作用对象名字，或 `version-source=value` 时的显式版本字符串。 |
@@ -38,12 +38,15 @@
 `paths` 示例：
 
 ```text
-'["packages/foo/package.json","apps/bar/App.csproj"]'
+# TS/JS
+'["packages/foo/package.json","packages/bar/package.json"]'
+# C#
+'["apps/bar/App.csproj","libs/foo/Foo.csproj"]'
 ```
 
 GitHub Actions 的 reusable workflow 输入只支持字符串/布尔/数字，不支持原生数组，因此 `paths` 和 `platforms` 用 JSON 数组字符串传递。
 
-一个仓库有多个语言或多个项目集时，复制对应的 workflow 文件（或复制 job/调用），分别修改各自的参数。如果多份 CI 都提供必需检查，需要给 `compile-check` 设置不同的 job `name` 并分别配置分支保护。
+共享 pipeline 每次调用只接受一个 `language` 和一组 `paths`。一个仓库有多个语言或多个项目集时，复制对应的 workflow 文件（或复制 job/调用），分别修改各自的参数。CI 可以按语言并行；发布阶段的多个直接版本调用会各自创建 Release，需要一次发布多个项目时应在同一个调用内由同一个 `language` 发现。如果多份 CI 都提供必需检查，需要给 `compile-check` 设置不同的 job `name` 并分别配置分支保护。
 
 路径相对目标仓库根目录。项目发现规则见此文档：[发现内容](docs/发现内容.md)。
 
@@ -56,7 +59,7 @@ GitHub Actions 的 reusable workflow 输入只支持字符串/布尔/数字，�
 - `pre.yml`：`pre` 预览发布
 - `rc.yml`：`rc` 预览发布与正式版草稿
 
-这些模板调用共享仓库的可复用工作流，并引用 `@main`。
+这些模板调用共享仓库的可复用工作流，并引用 `@main`。迁移已有仓库时，先移除或停用旧的 `ci/dev/pre/rc` 以及其它标签触发发布 workflow，避免同一事件同时触发新旧两套发布。
 
 ### 3. 配置权限与合并保护
 

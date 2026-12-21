@@ -3,7 +3,7 @@ description: Discover C# projects from .csproj/.slnx metadata and remove test pr
 
 inputs:
   paths:
-    description: 'Project/project-set paths; empty scans the repository.'
+    description: 'Project/project-set paths; empty or [] scans the repository.'
     required: false
     default: ''
 

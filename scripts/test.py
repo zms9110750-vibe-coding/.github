@@ -12,11 +12,15 @@ from common import (
     die,
     dotnet_env,
     error,
+    find_workspace_root,
+    install_node_dependencies,
     log,
     make_temp_dir,
     parse_list_env_safe,
+    read_json_file,
     repo_root,
     run,
+    run_package_script,
     tail,
     warn,
     write_outputs,
@@ -81,17 +85,82 @@ def test_csharp(paths) -> int:
         lines.append("- 全部测试通过")
     append_summary("\n".join(lines) + "\n")
     write_outputs({"tests-passed": str(passed_total)})
-    return 0
+    return 1 if failures else 0
+
+
+def _project_scripts(project_dir: str):
+    data = read_json_file(os.path.join(project_dir, "package.json"))
+    scripts = data.get("scripts") if isinstance(data, dict) else None
+    if not isinstance(scripts, dict):
+        return {}
+    return {
+        name: value
+        for name, value in scripts.items()
+        if isinstance(value, str) and value.strip()
+    }
 
 
 def test_js(language: str, paths) -> int:
-    discover_js(paths)
-    append_summary(
-        f"### 测试 ({language.upper()})\n"
-        "- JS/TS 没有标准测试项目元数据，按没有测试项目处理\n"
-    )
+    products, _tests = discover_js(paths)
+    if not products:
+        append_summary(f"### 测试 ({language.upper()})\n- 未发现 JS/TS 项目\n")
+        write_outputs({"tests-passed": "0"})
+        return 0
+
+    root = repo_root()
+    workspace_roots = {}
+    for project in products:
+        project_dir = os.path.join(root, project["directory"])
+        workspace_roots[project["directory"]] = find_workspace_root(project_dir, root)
+
+    failures = []
+    ran = 0
+    installed = set()
+    install_failure = ""
+    for workspace in sorted(set(workspace_roots.values())):
+        if workspace in installed:
+            continue
+        installed.add(workspace)
+        try:
+            install_node_dependencies(workspace)
+        except RuntimeError as exc:
+            install_failure = str(exc)
+            break
+    if install_failure:
+        failures.append(f"依赖安装失败\n```\n{tail(install_failure, 40)}\n```")
+    else:
+        for project in products:
+            project_dir = os.path.join(root, project["directory"])
+            workspace = workspace_roots[project["directory"]]
+            scripts = _project_scripts(project_dir)
+            has_tests = any(name in scripts for name in ("test", "smoke"))
+            if not has_tests:
+                log(f"没有 test/smoke 脚本，跳过: {project['projectPath']}")
+                continue
+            ran += 1
+            for script_name in ("build", "test", "smoke"):
+                if script_name not in scripts:
+                    continue
+                log(f"运行 {script_name} 脚本: {project['projectPath']}")
+                try:
+                    run_package_script(project_dir, workspace, script_name)
+                except RuntimeError as exc:
+                    warn(f"{script_name} 脚本失败: {project['projectPath']}: {exc}")
+                    failures.append(
+                        f"{project['projectPath']} 的 {script_name} 失败\n```\n{tail(str(exc), 40)}\n```"
+                    )
+
+    lines = [f"### 测试 ({language.upper()})", f"- 测试脚本数: {ran}"]
+    if not ran and not failures:
+        lines.append("- 没有定义 test/smoke 脚本，按没有测试处理")
+    elif failures:
+        lines.append("- 失败: " + "; ".join(item.splitlines()[0] for item in failures))
+        lines.extend(f"- {item}" for item in failures)
+    else:
+        lines.append("- 全部测试脚本通过")
+    append_summary("\n".join(lines) + "\n")
     write_outputs({"tests-passed": "0"})
-    return 0
+    return 1 if failures else 0
 
 
 def main() -> int:

@@ -15,7 +15,7 @@
 - 平台限制：`os`、`cpu`。
 - 程序入口：`bin`。
 - 类型声明：`types`、`typings`、`exports` 里的 `types` 条件。
-- 测试项目：Node.js/npm 没有标准的测试项目元数据字段，按没有测试项目处理。
+- 测试脚本：`package.json` 的 `scripts.test` / `scripts.smoke` 存在时由独立 test 流程运行；存在 `scripts.build` 时会先执行构建。没有这些脚本时按没有测试处理；JS/TS 不根据测试专用元数据剔除产品包。
 
 ## 语言参数
 
@@ -25,7 +25,7 @@
 
 - 使用 npm 打包，产出 `.tgz`。
 - 依赖 Node.js 运行环境，不包含 Node 运行时。
-- 项目自己的工具链负责构建和类型检查。Node.js 原生运行 TypeScript 只支持可擦除语法，不读取 `tsconfig.json`，不做类型检查。
+- 项目自己的工具链负责构建和类型检查。共享 compile/package 流程会运行 `scripts.typecheck` 和 `scripts.build`；需要额外构建步骤时应包含在 `build` 中。Node.js 原生运行 TypeScript 只支持可擦除语法，不读取 `tsconfig.json`，不做类型检查。
 - 打包内容须可复现：相同输入产生相同内容，供与历史产物比较。
 
 ## 标准库 API 兼容与破坏判定
