@@ -82,6 +82,7 @@ def main() -> int:
     seen_names = set()
     seen_assets = set()
     seen_compare_assets = set()
+    compare_assets = {}
     index = 0
 
     for project in projects:
@@ -165,9 +166,12 @@ def main() -> int:
             }]
 
         if independent:
-            compare_version = str(project.get("metadataVersion") or "").strip()
+            compare_version = str(
+                project.get("compareVersion") or project.get("metadataVersion") or ""
+            ).strip()
             if not compare_version:
-                die(f"独立发布缺少项目元数据版本: {project['projectPath']}")
+                die(f"独立发布缺少比较版本: {project['projectPath']}")
+            project_compare_assets = []
             for target in targets:
                 compare_asset = asset_file_name(
                     project["name"], compare_version, target["platformLabel"], target["extension"]
@@ -175,6 +179,7 @@ def main() -> int:
                 if compare_asset in seen_compare_assets:
                     die(f"比较产物附件名冲突: {compare_asset}")
                 seen_compare_assets.add(compare_asset)
+                project_compare_assets.append(compare_asset)
                 artifact_name = f"rel-cmp-{index:04d}"
                 matrix.append({
                     "index": index,
@@ -193,6 +198,7 @@ def main() -> int:
                     "project": json.dumps(project, ensure_ascii=False, separators=(",", ":")),
                 })
                 index += 1
+            compare_assets[name_key] = project_compare_assets
 
         for variant_name, version in _variants(stage, project):
             for target in targets:
@@ -231,6 +237,7 @@ def main() -> int:
     write_outputs({
         "matrix": json.dumps(matrix, ensure_ascii=False, separators=(",", ":")),
         "skipped": json.dumps(skipped, ensure_ascii=False, separators=(",", ":")),
+        "compareAssets": json.dumps(compare_assets, ensure_ascii=False, separators=(",", ":")),
         "artifactCount": str(len(matrix)),
     })
     lines = [

@@ -30,6 +30,9 @@ outputs:
   artifactCount:
     description: Number of package matrix entries.
     value: ${{ steps.plan.outputs.artifactCount }}
+  compareAssets:
+    description: JSON map of project name to expected compare asset names.
+    value: ${{ steps.plan.outputs.compareAssets }}
 
 runs:
   using: composite

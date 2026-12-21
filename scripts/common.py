@@ -245,6 +245,23 @@ def api_request(method: str, path: str, data=None, raw=None, headers=None):
         return payload.decode("utf-8", "replace")
 
 
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Do not forward credentials when GitHub redirects an asset to another host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is None:
+            return None
+        old_host = urllib.parse.urlsplit(req.full_url).netloc
+        new_host = urllib.parse.urlsplit(newurl).netloc
+        if old_host != new_host:
+            for mapping in (redirected.headers, redirected.unredirected_hdrs):
+                for key in list(mapping):
+                    if key.lower() == "authorization":
+                        mapping.pop(key, None)
+        return redirected
+
+
 def api_download(path: str) -> bytes:
     if path.startswith("http://") or path.startswith("https://"):
         url = path
@@ -259,8 +276,9 @@ def api_download(path: str) -> bytes:
             "Authorization": f"Bearer {_token()}",
         },
     )
+    opener = urllib.request.build_opener(_SafeRedirectHandler())
     try:
-        with urllib.request.urlopen(request, timeout=300) as response:
+        with opener.open(request, timeout=300) as response:
             return response.read()
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", "replace")

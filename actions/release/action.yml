@@ -21,9 +21,13 @@ inputs:
     required: false
     default: ''
   compare-files-directory:
-    description: Directory containing assets built from project metadata versions for change detection.
+    description: Directory containing assets built from compare versions for change detection.
     required: false
     default: ''
+  compare-assets:
+    description: JSON map of project name to expected compare asset names.
+    required: false
+    default: '{}'
   projects:
     description: JSON array of versioned projects.
     required: true
@@ -54,6 +58,7 @@ runs:
         compile-failed: ${{ inputs.compile-failed }}
         files-directory: ${{ inputs.files-directory }}
         compare-files-directory: ${{ inputs.compare-files-directory }}
+        compare-assets: ${{ inputs.compare-assets }}
         projects: ${{ inputs.projects }}
         target-sha: ${{ inputs.target-sha }}
         milestone-number: ${{ inputs.milestone-number }}
@@ -68,6 +73,7 @@ runs:
         files-directory: ${{ inputs.files-directory }}
         draft-files-directory: ${{ inputs.draft-files-directory }}
         compare-files-directory: ${{ inputs.compare-files-directory }}
+        compare-assets: ${{ inputs.compare-assets }}
         projects: ${{ inputs.projects }}
         target-sha: ${{ inputs.target-sha }}
         milestone-number: ${{ inputs.milestone-number }}

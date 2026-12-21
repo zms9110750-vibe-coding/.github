@@ -173,13 +173,15 @@ def _asset_fingerprint(owner: str, repo: str, asset, cache):
     return value
 
 
-def _project_unchanged(owner, repo, project, compare_files, history, cache) -> bool:
-    version = project.get("metadataVersion") or ""
-    files = _project_files(compare_files, project, version)
-    if not files:
+def _project_unchanged(owner, repo, project, compare_files, history, cache, expected_assets) -> bool:
+    if not expected_assets:
         return False
-    for path in files:
-        asset = history.get(os.path.basename(path))
+    by_name = {os.path.basename(path): path for path in compare_files}
+    for name in expected_assets:
+        path = by_name.get(name)
+        if not path:
+            return False
+        asset = history.get(name)
         if not asset:
             return False
         if _asset_fingerprint(owner, repo, asset, cache) != _fingerprint_file(path):
@@ -246,15 +248,20 @@ def _delete_all_assets(owner, repo, release_id):
             api_request("DELETE", repo_path(owner, repo, f"releases/assets/{asset['id']}"))
 
 
-def _create_or_update_draft(owner, repo, *, target_sha, tag, title, body, files, prefix=""):
+def _draft_matches(release, prefix):
+    if not release.get("draft"):
+        return False
+    if not (release.get("body") or "").startswith(DRAFT_MARKER):
+        return False
+    tag = str(release.get("tag_name") or "")
+    if prefix is None:
+        return "/" not in tag
+    return tag.startswith(prefix)
+
+
+def _create_or_update_draft(owner, repo, *, target_sha, tag, title, body, files, prefix=None):
     releases = list_releases(force=True)
-    drafts = [
-        release
-        for release in releases
-        if release.get("draft")
-        and (release.get("body") or "").startswith(DRAFT_MARKER)
-        and (not prefix or str(release.get("tag_name") or "").startswith(prefix))
-    ]
+    drafts = [release for release in releases if _draft_matches(release, prefix)]
     if drafts:
         drafts.sort(key=lambda release: (release.get("created_at") or "", release.get("id") or 0))
         chosen = drafts[-1]
@@ -347,6 +354,12 @@ def main() -> int:
     files_dir = os.environ.get("FILES_DIRECTORY", "").strip()
     draft_dir = os.environ.get("DRAFT_FILES_DIRECTORY", "").strip()
     compare_dir = os.environ.get("COMPARE_FILES_DIRECTORY", "").strip()
+    try:
+        compare_assets_map = json.loads(os.environ.get("COMPARE_ASSETS", "") or "{}")
+    except json.JSONDecodeError as exc:
+        die(f"compare-assets 不是合法 JSON: {exc}")
+    if not isinstance(compare_assets_map, dict):
+        die("compare-assets 必须是 JSON 对象")
     release_mode = _release_mode(projects)
 
     if mode == "rc":
@@ -398,7 +411,11 @@ def main() -> int:
                 die("rc 发布没有可用的 rc 产物")
             if not draft_files:
                 die("rc 正式版草稿没有可用的产物")
-        history = _history_assets(owner, repo)
+        try:
+            history = _history_assets(owner, repo)
+        except Exception as exc:  # noqa: BLE001 - compare failures fall back to publishing
+            warn(f"读取历史 Release 失败，按全部已变化处理: {exc}")
+            history = {}
         fingerprint_cache = {}
         released = []
         skipped = []
@@ -411,7 +428,15 @@ def main() -> int:
                 skipped.append(f"{name}: 缺少产物")
                 log(f"项目缺少产物，跳过: {name}")
                 continue
-            if _project_unchanged(owner, repo, project, compare_files, history, fingerprint_cache):
+            expected_assets = compare_assets_map.get(str(name).strip()) or []
+            try:
+                unchanged = _project_unchanged(
+                    owner, repo, project, compare_files, history, fingerprint_cache, expected_assets
+                )
+            except Exception as exc:  # noqa: BLE001 - continue other product lines
+                warn(f"项目 {name} 产物比较失败，按已变化处理: {exc}")
+                unchanged = False
+            if unchanged:
                 skipped.append(f"{name}: 产物未变化")
                 log(f"项目打包产物未变化，跳过: {name}")
                 continue
@@ -505,7 +530,11 @@ def main() -> int:
     released = []
     skipped = []
     if files:
-        history = _history_assets(owner, repo)
+        try:
+            history = _history_assets(owner, repo)
+        except Exception as exc:  # noqa: BLE001 - compare failures fall back to publishing
+            warn(f"读取历史 Release 失败，按全部已变化处理: {exc}")
+            history = {}
         fingerprint_cache = {}
         for project in projects:
             name = project.get("name") or ""
@@ -514,7 +543,15 @@ def main() -> int:
                 skipped.append(f"{name}: 缺少产物")
                 log(f"项目缺少产物，跳过: {name}")
                 continue
-            if _project_unchanged(owner, repo, project, compare_files, history, fingerprint_cache):
+            expected_assets = compare_assets_map.get(str(name).strip()) or []
+            try:
+                unchanged = _project_unchanged(
+                    owner, repo, project, compare_files, history, fingerprint_cache, expected_assets
+                )
+            except Exception as exc:  # noqa: BLE001 - continue other product lines
+                warn(f"项目 {name} 产物比较失败，按已变化处理: {exc}")
+                unchanged = False
+            if unchanged:
                 skipped.append(f"{name}: 产物未变化")
                 log(f"项目打包产物未变化，跳过: {name}")
                 continue

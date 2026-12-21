@@ -16,7 +16,7 @@
 #        由 PR 关闭的 issue 同样通过 issue 关闭事件触发。
 #        编译失败时继续发布成功产物，并创建 issue 设置到触发本次 pre 的里程碑。
 #   rc   关闭里程碑；创建 rc 预览发布和正式版草稿。
-#        编译失败时不创建 rc 预览发布和正式版草稿。
+#        直接版本发布编译失败时不创建；独立发布跳过缺少产物的项目，其余项目继续。
 #
 # 不支持自包含的 JS/TS，会在 plan 阶段报错；JS/TS 依赖 Node.js 运行环境。
 # 所有发现的项目（剔除测试项目）都会参与打包。
@@ -89,8 +89,10 @@ jobs:
     outputs:
       skip: ${{ steps.version.outputs.skip || 'false' }}
       reason: ${{ steps.version.outputs.reason }}
+      releaseMode: ${{ steps.version.outputs.releaseMode }}
       matrix: ${{ steps.plan.outputs.matrix || '[]' }}
       projects: ${{ steps.version.outputs.projects }}
+      compareAssets: ${{ steps.plan.outputs.compareAssets || '{}' }}
       targetSha: ${{ steps.target.outputs.sha }}
       milestoneNumber: ${{ steps.version.outputs.milestoneNumber }}
       milestoneTitle: ${{ steps.version.outputs.milestoneTitle }}
@@ -144,6 +146,7 @@ jobs:
     permissions:
       contents: read
       actions: write
+    continue-on-error: ${{ matrix.variant == 'cmp' }}
     strategy:
       fail-fast: false
       matrix:
@@ -186,7 +189,9 @@ jobs:
           needs.prepare.result == 'success' &&
           needs.prepare.outputs.skip != 'true' &&
           inputs.stage != 'ci' &&
-          (inputs.stage != 'rc' || needs.package.result == 'success') }}
+          (inputs.stage != 'rc' ||
+           needs.prepare.outputs.releaseMode == 'independent' ||
+           needs.package.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -200,7 +205,7 @@ jobs:
         continue-on-error: true
         with:
           pattern: rel-main-*
-          path: dist
+          path: dist/main
           merge-multiple: true
 
       - name: Download rc artifacts
@@ -233,9 +238,10 @@ jobs:
         with:
           stage: ${{ inputs.stage }}
           compile-failed: ${{ needs.package.result != 'success' && 'true' || 'false' }}
-          files-directory: ${{ inputs.stage == 'rc' && 'dist/rc' || 'dist' }}
+          files-directory: ${{ inputs.stage == 'rc' && 'dist/rc' || 'dist/main' }}
           draft-files-directory: dist/draft
           compare-files-directory: dist/compare
+          compare-assets: ${{ needs.prepare.outputs.compareAssets || '{}' }}
           projects: ${{ needs.prepare.outputs.projects }}
           target-sha: ${{ needs.prepare.outputs.targetSha }}
           milestone-number: ${{ needs.prepare.outputs.milestoneNumber }}

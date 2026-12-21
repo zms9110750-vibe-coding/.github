@@ -371,11 +371,13 @@ def main() -> int:
             if semver_required and not is_strict_semver(stage_version):
                 die(f"生成的标准语义化阶段版本不合法: {stage_version}")
 
+        compare_version = formal_version if stage != "ci" and source == "release" else raw
         enriched = dict(project)
         enriched.update({
             "versionSource": item_source,
             "releaseMode": release_mode,
             "metadataVersion": raw,
+            "compareVersion": compare_version,
             "versionObject": object_name if stage != "ci" else "",
             "versionCore": core,
             "metadata": metadata,
@@ -393,6 +395,7 @@ def main() -> int:
         "milestoneTitle": primary_milestone_title,
         "versionObject": object_name if stage != "ci" else "",
         "versionSource": source,
+        "releaseMode": release_mode,
     })
     log(f"版本解析完成（stage={stage}, source={source}）")
     for project in resolved:
@@ -426,6 +429,7 @@ if __name__ == "__main__":
             "milestoneTitle": "",
             "versionObject": "",
             "versionSource": "",
+            "releaseMode": "",
         })
         append_summary(f"### 不触发\n- 原因: {exc}\n")
         sys.exit(0)

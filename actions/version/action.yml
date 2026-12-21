@@ -52,6 +52,9 @@ outputs:
   versionSource:
     description: 'Resolved version source: project / release / semver / value'
     value: ${{ steps.csharp.outputs.versionSource || steps.js.outputs.versionSource }}
+  releaseMode:
+    description: 'Resolved release mode: direct / independent; empty for ci/skipped.'
+    value: ${{ steps.csharp.outputs.releaseMode || steps.js.outputs.releaseMode }}
 
 runs:
   using: composite

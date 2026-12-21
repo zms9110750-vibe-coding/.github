@@ -40,6 +40,8 @@ outputs:
     value: ${{ steps.resolve.outputs.versionObject }}
   versionSource:
     value: ${{ steps.resolve.outputs.versionSource }}
+  releaseMode:
+    value: ${{ steps.resolve.outputs.releaseMode }}
 
 runs:
   using: composite
