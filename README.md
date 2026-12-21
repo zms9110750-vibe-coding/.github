@@ -20,26 +20,28 @@
 
 ## 开始使用
 
-### 1. 配置仓库变量
+### 1. 修改工作流参数
 
-在目标仓库的 `Settings > Secrets and variables > Actions > Variables` 中添加以下变量。模板会读取这些变量，复制出的 workflow 不需要再手改语言或项目路径。
+模板复制到目标仓库后，直接在 workflow 文件的 `with:` 中修改参数，不需要配置仓库变量。模板默认 `language: csharp`；TS/JS 仓库请改成 `ts` 或 `js`。`ci.yml` 中的 `compile-check`、`test`、`ci` 三处 `language` 和 `paths` 需要一起修改。
 
-| 变量 | 设置 | 说明 |
+| 参数 | 设置 | 说明 |
 | --- | --- | --- |
-| `DOTGITHUB_LANGUAGE` | 应设置 | 项目语言：`csharp`、`js`、`ts`。未设置时模板按 `csharp` 运行。 |
-| `DOTGITHUB_PATHS` | 可选 | 项目或项目集路径，JSON 数组或换行分隔；留空表示扫盘。 |
-| `DOTGITHUB_MODE` | 可选 | `runtime-dependent` 或 `self-contained`，默认 `runtime-dependent`。 |
-| `DOTGITHUB_PLATFORMS` | 可选 | `self-contained` 模式的平台列表，JSON 数组，默认 `[]`。 |
-| `DOTGITHUB_SEMVER` | 可选 | 设为 `true` 时，版本字符串按标准语义化版本处理。 |
-| `DOTGITHUB_VERSION_SOURCE` | 可选 | `auto`、`semver`、`release`、`value`，默认 `auto`。 |
-| `DOTGITHUB_VERSION` | 可选 | 版本作用对象名字，或 `version-source=value` 时的显式版本字符串。 |
-| `DOTGITHUB_VERSION_METADATA` | 可选 | 版本的 `+` 元数据内容，不带前导 `+`。 |
+| `language` | 必填 | `csharp`、`js`、`ts`。 |
+| `paths` | 可选 | 项目或项目集路径，JSON 数组或换行分隔；留空表示扫盘。 |
+| `mode` | 可选 | `runtime-dependent` 或 `self-contained`，默认 `runtime-dependent`。 |
+| `platforms` | 可选 | `self-contained` 模式的平台列表，JSON 数组，默认 `[]`。 |
+| `semver` | 可选 | 设为 `true` 时，版本字符串按标准语义化版本处理。 |
+| `version-source` | 可选 | `auto`、`semver`、`release`、`value`，默认 `auto`。 |
+| `version` | 可选 | 版本作用对象名字，或 `version-source=value` 时的显式版本字符串。 |
+| `version-metadata` | 可选 | 版本的 `+` 元数据内容，不带前导 `+`。 |
 
-`DOTGITHUB_PATHS` 示例：
+`paths` 示例：
 
 ```text
-["packages/foo/package.json","apps/bar/App.csproj"]
+'["packages/foo/package.json","apps/bar/App.csproj"]'
 ```
+
+一个仓库有多个语言或多个项目集时，复制对应的 workflow 文件（或复制 job/调用），分别修改各自的参数。如果多份 CI 都提供必需检查，需要给 `compile-check` 设置不同的 job `name` 并分别配置分支保护。
 
 路径相对目标仓库根目录。项目发现规则见此文档：[发现内容](docs/发现内容.md)。
 

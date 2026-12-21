@@ -1,9 +1,8 @@
 # dev：合并带版本作用对象的 PR 后创建 dev 预览发布。
 #
-# 仓库变量（与 ci.yml 相同）：
-#   DOTGITHUB_LANGUAGE / DOTGITHUB_PATHS / DOTGITHUB_MODE / DOTGITHUB_PLATFORMS /
-#   DOTGITHUB_SEMVER / DOTGITHUB_VERSION_SOURCE / DOTGITHUB_VERSION /
-#   DOTGITHUB_VERSION_METADATA
+# 复制到目标仓库后，直接修改下面 job 的 with 参数（language、paths、mode 等）。
+# 参数属于这份 workflow 文件，不依赖仓库变量。多个语言或多个项目集时，复制本
+# workflow 文件并分别修改参数。
 #
 # 版本作用对象规则由共享 workflow 读取本次 PR 的里程碑与 label 自动判定：
 #   SemVer -> 逻辑发版，release -> 项目元数据，有效版本字符串 -> 直接使用。
@@ -30,11 +29,11 @@ jobs:
     uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@main
     with:
       stage: dev
-      language: ${{ vars.DOTGITHUB_LANGUAGE || 'csharp' }}
-      paths: ${{ vars.DOTGITHUB_PATHS || '' }}
-      mode: ${{ vars.DOTGITHUB_MODE || 'runtime-dependent' }}
-      platforms: ${{ vars.DOTGITHUB_PLATFORMS || '[]' }}
-      semver: ${{ vars.DOTGITHUB_SEMVER == 'true' }}
-      version-source: ${{ vars.DOTGITHUB_VERSION_SOURCE || 'auto' }}
-      version: ${{ vars.DOTGITHUB_VERSION || '' }}
-      version-metadata: ${{ vars.DOTGITHUB_VERSION_METADATA || '' }}
+      language: csharp
+      paths: ''
+      mode: runtime-dependent
+      platforms: '[]'
+      semver: false
+      version-source: auto
+      version: ''
+      version-metadata: ''

@@ -1,9 +1,8 @@
 # pre：关闭 issue 时，里程碑进度已满则创建 pre 预览发布。
 #
-# 仓库变量（与 ci.yml 相同）：
-#   DOTGITHUB_LANGUAGE / DOTGITHUB_PATHS / DOTGITHUB_MODE / DOTGITHUB_PLATFORMS /
-#   DOTGITHUB_SEMVER / DOTGITHUB_VERSION_SOURCE / DOTGITHUB_VERSION /
-#   DOTGITHUB_VERSION_METADATA
+# 复制到目标仓库后，直接修改下面 job 的 with 参数（language、paths、mode 等）。
+# 参数属于这份 workflow 文件，不依赖仓库变量。多个语言或多个项目集时，复制本
+# workflow 文件并分别修改参数。
 #
 # 触发对象必须带版本作用对象和里程碑，且里程碑所有 issue 已关闭。
 # 由 PR 关闭的 issue 同样通过 issue 关闭事件触发。
@@ -29,11 +28,11 @@ jobs:
     uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@main
     with:
       stage: pre
-      language: ${{ vars.DOTGITHUB_LANGUAGE || 'csharp' }}
-      paths: ${{ vars.DOTGITHUB_PATHS || '' }}
-      mode: ${{ vars.DOTGITHUB_MODE || 'runtime-dependent' }}
-      platforms: ${{ vars.DOTGITHUB_PLATFORMS || '[]' }}
-      semver: ${{ vars.DOTGITHUB_SEMVER == 'true' }}
-      version-source: ${{ vars.DOTGITHUB_VERSION_SOURCE || 'auto' }}
-      version: ${{ vars.DOTGITHUB_VERSION || '' }}
-      version-metadata: ${{ vars.DOTGITHUB_VERSION_METADATA || '' }}
+      language: csharp
+      paths: ''
+      mode: runtime-dependent
+      platforms: '[]'
+      semver: false
+      version-source: auto
+      version: ''
+      version-metadata: ''
