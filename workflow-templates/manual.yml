@@ -1,0 +1,111 @@
+# 手动触发模板：用于在测试仓库里手动调用共享 pipeline。
+#
+# workflow_dispatch 没有 PR / issue / milestone 事件：
+# - ci 阶段使用项目元数据版本
+# - dev / pre / rc 阶段需要填写 version（有效版本字符串、SemVer 或 release），
+#   或者显式指定 version-source / version
+# - 手动 pre 不校验里程碑；编译失败时创建的 issue 不设置里程碑
+# - 手动触发同样会创建真实的预览 Release / tag，请在测试仓库使用
+
+name: manual
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: '阶段：ci / dev / pre / rc'
+        required: true
+        type: choice
+        default: ci
+        options:
+          - ci
+          - dev
+          - pre
+          - rc
+
+      language:
+        description: '语言：csharp / js / ts'
+        required: true
+        type: choice
+        default: csharp
+        options:
+          - csharp
+          - js
+          - ts
+
+      paths:
+        description: '项目或项目集路径，JSON 数组字符串或换行分隔；[] 表示扫盘'
+        required: false
+        type: string
+        default: '[]'
+
+      mode:
+        description: '打包模式：runtime-dependent / self-contained'
+        required: true
+        type: choice
+        default: runtime-dependent
+        options:
+          - runtime-dependent
+          - self-contained
+
+      platforms:
+        description: '自包含平台列表，JSON 数组字符串；runtime-dependent 留空'
+        required: false
+        type: string
+        default: '[]'
+
+      semver:
+        description: '显式声明按标准语义化版本处理版本字符串'
+        required: false
+        type: boolean
+        default: false
+
+      version-source:
+        description: '版本来源：auto / semver / release / value'
+        required: true
+        type: choice
+        default: auto
+        options:
+          - auto
+          - semver
+          - release
+          - value
+
+      version:
+        description: '版本作用对象名字或显式版本字符串；手动 dev/pre/rc 必填（除非显式指定 version-source）'
+        required: false
+        type: string
+        default: ''
+
+      version-metadata:
+        description: '版本的 + 元数据内容，不带前导 +'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+  actions: write
+  issues: write
+  pull-requests: read
+
+# 手动触发也可能发布，和自动发布共用串行队列。
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  manual:
+    name: manual
+    uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@main
+    with:
+      stage: ${{ inputs.stage }}
+      language: ${{ inputs.language }}
+      paths: ${{ inputs.paths }}
+      mode: ${{ inputs.mode }}
+      platforms: ${{ inputs.platforms }}
+      semver: ${{ inputs.semver }}
+      version-source: ${{ inputs.version-source }}
+      version: ${{ inputs.version }}
+      version-metadata: ${{ inputs.version-metadata }}

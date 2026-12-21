@@ -1,0 +1,6 @@
+{
+  "name": "org-dotgithub manual trigger",
+  "description": "Manually trigger the org shared pipeline with explicit stage and parameters for testing.",
+  "iconName": "octicon workflow",
+  "categories": ["Continuous integration"]
+}

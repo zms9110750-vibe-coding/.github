@@ -12,7 +12,7 @@
   - [触发与发布](docs/触发与发布.md)
   - [C# 细则](docs/CSharp细则.md)
   - [JS/TS 细则](docs/JS-TS细则.md)
-- `workflow-templates/`：GitHub“新建 workflow”中提供的调用方模板，包括 `org-dotgithub CI`、`org-dotgithub dev release`、`org-dotgithub pre release`、`org-dotgithub rc release`。
+- `workflow-templates/`：GitHub“新建 workflow”中提供的调用方模板，包括 `org-dotgithub CI`、`org-dotgithub dev release`、`org-dotgithub pre release`、`org-dotgithub rc release`、`org-dotgithub manual trigger`。
 - `.github/workflows/pipeline.yml`：共享 `workflow_call` 流水线。
 - `actions/`：项目发现、编译检查、版本解析、打包与发布 Action。
 - `scripts/`：流水线实际执行逻辑。
@@ -58,6 +58,9 @@ GitHub Actions 的 reusable workflow 输入只支持字符串/布尔/数字，�
 - `dev.yml`：`dev` 预览发布
 - `pre.yml`：`pre` 预览发布
 - `rc.yml`：`rc` 预览发布与正式版草稿
+- `manual.yml`：用于测试的 `workflow_dispatch` 手动触发模板，可手动填写阶段和全部调用参数
+
+`manual.yml` 没有 PR、issue 或 milestone 事件，非 `ci` 阶段需要填写 `version` 或显式指定 `version-source`；手动 `pre` 不校验里程碑。手动触发会按参数创建真实的预览 Release / tag，请在测试仓库使用。
 
 这些模板调用共享仓库的可复用工作流，并引用 `@main`。迁移已有仓库时，先移除或停用旧的 `ci/dev/pre/rc` 以及其它标签触发发布 workflow，避免同一事件同时触发新旧两套发布。
 
