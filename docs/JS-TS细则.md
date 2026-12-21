@@ -25,7 +25,7 @@
 
 - 使用 npm 打包，产出 `.tgz`。
 - 依赖 Node.js 运行环境，不包含 Node 运行时。
-- 项目自己的工具链负责构建和类型检查。共享 compile/package 流程会运行 `scripts.typecheck` 和 `scripts.build`；需要额外构建步骤时应包含在 `build` 中。Node.js 原生运行 TypeScript 只支持可擦除语法，不读取 `tsconfig.json`，不做类型检查。
+- 项目自己的工具链负责构建和类型检查。共享 compile 流程运行 `scripts.typecheck` 和 `scripts.build`；package 流程运行 `scripts.build`；test 流程对存在 `test`/`smoke` 的项目先运行 `scripts.build`，再运行 `scripts.test`、`scripts.smoke`。需要额外构建步骤时应包含在 `build` 中。Node.js 原生运行 TypeScript 只支持可擦除语法，不读取 `tsconfig.json`，不做类型检查。
 - 打包内容须可复现：相同输入产生相同内容，供与历史产物比较。
 
 ## 标准库 API 兼容与破坏判定

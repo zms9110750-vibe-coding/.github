@@ -22,9 +22,11 @@ permissions:
   actions: write
   issues: write
 
+# 发布串行化；queue: max 避免新触发取消已排队的发布。
 concurrency:
   group: release-${{ github.repository }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   pre:

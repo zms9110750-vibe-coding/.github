@@ -108,54 +108,78 @@ def test_js(language: str, paths) -> int:
         return 0
 
     root = repo_root()
-    workspace_roots = {}
+    targets = []
     for project in products:
         project_dir = os.path.join(root, project["directory"])
-        workspace_roots[project["directory"]] = find_workspace_root(project_dir, root)
+        scripts = _project_scripts(project_dir)
+        if not any(name in scripts for name in ("test", "smoke")):
+            log(f"没有 test/smoke 脚本，跳过: {project['projectPath']}")
+            continue
+        workspace = find_workspace_root(project_dir, root)
+        targets.append((project, project_dir, workspace, scripts))
+
+    if not targets:
+        append_summary(
+            f"### 测试 ({language.upper()})\n"
+            "- 没有定义 test/smoke 脚本，按没有测试处理\n"
+        )
+        write_outputs({"tests-passed": "0"})
+        return 0
 
     failures = []
-    ran = 0
-    installed = set()
-    install_failure = ""
-    for workspace in sorted(set(workspace_roots.values())):
-        if workspace in installed:
-            continue
-        installed.add(workspace)
+    failure_heads = []
+    workspace_errors = {}
+    for workspace in sorted({item[2] for item in targets}):
         try:
             install_node_dependencies(workspace)
         except RuntimeError as exc:
-            install_failure = str(exc)
-            break
-    if install_failure:
-        failures.append(f"依赖安装失败\n```\n{tail(install_failure, 40)}\n```")
-    else:
-        for project in products:
-            project_dir = os.path.join(root, project["directory"])
-            workspace = workspace_roots[project["directory"]]
-            scripts = _project_scripts(project_dir)
-            has_tests = any(name in scripts for name in ("test", "smoke"))
-            if not has_tests:
-                log(f"没有 test/smoke 脚本，跳过: {project['projectPath']}")
-                continue
-            ran += 1
-            for script_name in ("build", "test", "smoke"):
-                if script_name not in scripts:
-                    continue
-                log(f"运行 {script_name} 脚本: {project['projectPath']}")
-                try:
-                    run_package_script(project_dir, workspace, script_name)
-                except RuntimeError as exc:
-                    warn(f"{script_name} 脚本失败: {project['projectPath']}: {exc}")
-                    failures.append(
-                        f"{project['projectPath']} 的 {script_name} 失败\n```\n{tail(str(exc), 40)}\n```"
-                    )
+            workspace_errors[workspace] = str(exc)
+            failure_heads.append("依赖安装失败")
+            failures.append(
+                f"依赖安装失败 ({workspace})\n```\n{tail(str(exc), 40)}\n```"
+            )
 
-    lines = [f"### 测试 ({language.upper()})", f"- 测试脚本数: {ran}"]
-    if not ran and not failures:
-        lines.append("- 没有定义 test/smoke 脚本，按没有测试处理")
-    elif failures:
-        lines.append("- 失败: " + "; ".join(item.splitlines()[0] for item in failures))
-        lines.extend(f"- {item}" for item in failures)
+    ran_scripts = 0
+    for project, project_dir, workspace, scripts in targets:
+        if workspace in workspace_errors:
+            continue
+        build_failed = False
+        if "build" in scripts:
+            log(f"运行 build 脚本: {project['projectPath']}")
+            try:
+                run_package_script(project_dir, workspace, "build")
+            except RuntimeError as exc:
+                build_failed = True
+                warn(f"build 脚本失败: {project['projectPath']}: {exc}")
+                failure_heads.append(f"{project['projectPath']} 的 build 失败")
+                failures.append(
+                    f"{project['projectPath']} 的 build 失败\n```\n{tail(str(exc), 40)}\n```"
+                )
+        if build_failed:
+            continue
+        for script_name in ("test", "smoke"):
+            if script_name not in scripts:
+                continue
+            ran_scripts += 1
+            log(f"运行 {script_name} 脚本: {project['projectPath']}")
+            try:
+                run_package_script(project_dir, workspace, script_name)
+            except RuntimeError as exc:
+                warn(f"{script_name} 脚本失败: {project['projectPath']}: {exc}")
+                failure_heads.append(f"{project['projectPath']} 的 {script_name} 失败")
+                failures.append(
+                    f"{project['projectPath']} 的 {script_name} 失败\n```\n{tail(str(exc), 40)}\n```"
+                )
+
+    lines = [
+        f"### 测试 ({language.upper()})",
+        f"- 测试项目数: {len(targets)}",
+        f"- 测试脚本数: {ran_scripts}",
+    ]
+    if failures:
+        lines.append("- 失败: " + "; ".join(failure_heads))
+        for item in failures:
+            lines.extend(["", item])
     else:
         lines.append("- 全部测试脚本通过")
     append_summary("\n".join(lines) + "\n")

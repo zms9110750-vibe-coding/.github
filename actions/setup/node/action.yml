@@ -1,5 +1,5 @@
 name: Setup Node.js
-description: Install Node.js 24 used by the JS/TS compile, package and version actions.
+description: Install Node.js 24 used by the JS/TS compile, test, package, logical-change and version actions.
 
 runs:
   using: composite
