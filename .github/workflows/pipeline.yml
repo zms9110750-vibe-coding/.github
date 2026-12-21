@@ -18,8 +18,12 @@
 #   rc   关闭里程碑；创建 rc 预览发布和正式版草稿。
 #        直接版本发布编译失败时不创建；独立发布跳过缺少产物的项目，其余项目继续。
 #
-# 不支持自包含的 JS/TS，会在 plan 阶段报错；JS/TS 依赖 Node.js 运行环境。
-# 所有发现的项目（剔除测试项目）都会参与发现和版本解析。
+# 流程拆分：
+#   gate -> discover -> logical-change(仅 SemVer) -> version-resolve
+#   独立发布：plan-compare -> package-compare -> compare -> plan-build
+#   构建发布：plan-build -> package -> publish-*
+#   清理：cleanup-compare -> cleanup-release 均为独立 job
+#
 # 版本作用对象为有效版本字符串时，本次所有项目一起发布，版本相同；
 # 版本作用对象为 SemVer 或 release 时，先比较打包产物与已发布 Release（草稿不参与比较），
 # 只有变化项目才进入后续发布打包和发布流程；未变化项目不创建 tag/Release，也不占用阶段序号。
@@ -27,7 +31,7 @@
 #   contents: write（发布 tag/Release）
 #   issues: write（pre 编译失败时创建 issue）
 #   actions: write（上传/下载/清理内部 artifact）
-#   pull-requests: read、issues: read（读取版本作用对象、内联关闭 issue）
+#   pull-requests: read、issues: read（读取版本作用对象）
 #
 # 中心仓库的 Action 引用固定为 @main；workflow 本身可以按 @main / tag / SHA 引用。
 
@@ -81,20 +85,40 @@ on:
         type: boolean
 
 jobs:
-  prepare:
+  gate:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       issues: read
       pull-requests: read
     outputs:
-      skip: ${{ steps.version.outputs.skip || 'false' }}
-      reason: ${{ steps.version.outputs.reason }}
-      releaseMode: ${{ steps.version.outputs.releaseMode }}
-      projects: ${{ steps.version.outputs.projects }}
+      skip: ${{ steps.gate.outputs.skip || 'false' }}
+      reason: ${{ steps.gate.outputs.reason }}
+      versionSource: ${{ steps.gate.outputs.versionSource }}
+      versionObject: ${{ steps.gate.outputs.versionObject }}
+      effectiveMetadata: ${{ steps.gate.outputs.effectiveMetadata }}
+      releaseMode: ${{ steps.gate.outputs.releaseMode }}
+      milestoneNumber: ${{ steps.gate.outputs.milestoneNumber }}
+      milestoneTitle: ${{ steps.gate.outputs.milestoneTitle }}
+    steps:
+      - name: Resolve event gate
+        id: gate
+        uses: zms9110750-vibe-coding/.github/actions/gate@main
+        with:
+          stage: ${{ inputs.stage }}
+          version-source: ${{ inputs.version-source }}
+          version: ${{ inputs.version }}
+          version-metadata: ${{ inputs.version-metadata }}
+
+  discover:
+    needs: gate
+    if: ${{ needs.gate.result == 'success' && needs.gate.outputs.skip != 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
       targetSha: ${{ steps.target.outputs.sha }}
-      milestoneNumber: ${{ steps.version.outputs.milestoneNumber }}
-      milestoneTitle: ${{ steps.version.outputs.milestoneTitle }}
+      projects: ${{ steps.discover.outputs.products }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -102,6 +126,7 @@ jobs:
           ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
           fetch-depth: 0
           fetch-tags: true
+          persist-credentials: false
 
       - name: Record target commit
         id: target
@@ -115,24 +140,79 @@ jobs:
           language: ${{ inputs.language }}
           paths: ${{ inputs.paths }}
 
+  logical-change:
+    needs: [gate, discover]
+    if: >-
+      ${{ needs.gate.result == 'success' &&
+          needs.gate.outputs.skip != 'true' &&
+          needs.gate.outputs.versionSource == 'semver' &&
+          needs.discover.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      logicalChanges: ${{ steps.change.outputs.logicalChanges }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.discover.outputs.targetSha }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Compare logical API changes
+        id: change
+        uses: zms9110750-vibe-coding/.github/actions/logical-change@main
+        with:
+          language: ${{ inputs.language }}
+          projects: ${{ needs.discover.outputs.projects }}
+
+  version-resolve:
+    needs: [gate, discover, logical-change]
+    if: >-
+      ${{ always() &&
+          needs.gate.result == 'success' &&
+          needs.gate.outputs.skip != 'true' &&
+          needs.discover.result == 'success' &&
+          (needs.gate.outputs.versionSource != 'semver' ||
+           needs.logical-change.result == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      projects: ${{ steps.version.outputs.projects }}
+      versionSource: ${{ steps.version.outputs.versionSource }}
+      releaseMode: ${{ steps.version.outputs.releaseMode }}
+      versionObject: ${{ steps.version.outputs.versionObject }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.discover.outputs.targetSha }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
       - name: Resolve versions
         id: version
         uses: zms9110750-vibe-coding/.github/actions/version@main
         with:
           stage: ${{ inputs.stage }}
-          language: ${{ inputs.language }}
-          projects: ${{ steps.discover.outputs.products }}
-          version-source: ${{ inputs.version-source }}
-          version: ${{ inputs.version }}
-          version-metadata: ${{ inputs.version-metadata }}
+          projects: ${{ needs.discover.outputs.projects }}
+          source: ${{ needs.gate.outputs.versionSource }}
+          version-object: ${{ needs.gate.outputs.versionObject }}
+          effective-metadata: ${{ needs.gate.outputs.effectiveMetadata }}
+          release-mode: ${{ needs.gate.outputs.releaseMode }}
           semver: ${{ inputs.semver && 'true' || 'false' }}
+          run-number: ${{ github.run_number }}
+          logical-changes: ${{ needs.logical-change.outputs.logicalChanges || '{}' }}
 
   plan-compare:
-    needs: prepare
+    needs: [gate, version-resolve]
     if: >-
-      ${{ needs.prepare.result == 'success' &&
-          needs.prepare.outputs.skip != 'true' &&
-          needs.prepare.outputs.releaseMode == 'independent' }}
+      ${{ needs.version-resolve.result == 'success' &&
+          needs.gate.outputs.releaseMode == 'independent' }}
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -147,10 +227,10 @@ jobs:
           language: ${{ inputs.language }}
           mode: ${{ inputs.mode }}
           platforms: ${{ inputs.platforms }}
-          projects: ${{ needs.prepare.outputs.projects }}
+          projects: ${{ needs.version-resolve.outputs.projects }}
 
   package-compare:
-    needs: [prepare, plan-compare]
+    needs: [discover, plan-compare]
     if: ${{ needs.plan-compare.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
@@ -162,16 +242,10 @@ jobs:
       matrix:
         include: ${{ fromJson(needs.plan-compare.outputs.matrix || '[{"skip":true}]') }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.prepare.outputs.targetSha }}
-          fetch-depth: 0
-          fetch-tags: true
-
       - name: Package compare artifact
-        uses: zms9110750-vibe-coding/.github/actions/package@main
+        uses: zms9110750-vibe-coding/.github/actions/package-and-upload@main
         with:
+          ref: ${{ needs.discover.outputs.targetSha }}
           language: ${{ matrix.language }}
           kind: ${{ matrix.kind }}
           mode: ${{ matrix.mode }}
@@ -182,28 +256,22 @@ jobs:
           target-framework: ${{ matrix.targetFramework }}
           asset-name: ${{ matrix.assetName }}
           output-directory: ${{ matrix.outputDirectory }}
-
-      - name: Upload compare artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.artifactName }}
-          path: ${{ matrix.outputDirectory }}/*
+          artifact-name: ${{ matrix.artifactName }}
           retention-days: ${{ matrix.retentionDays }}
-          if-no-files-found: error
-          overwrite: true
 
   compare:
-    needs: [prepare, plan-compare, package-compare]
+    needs: [gate, version-resolve, plan-compare, package-compare]
     if: >-
       ${{ always() &&
-          needs.prepare.result == 'success' &&
-          needs.prepare.outputs.skip != 'true' &&
-          needs.prepare.outputs.releaseMode == 'independent' &&
+          needs.gate.result == 'success' &&
+          needs.gate.outputs.skip != 'true' &&
+          needs.gate.outputs.releaseMode == 'independent' &&
+          needs.version-resolve.result == 'success' &&
           needs.plan-compare.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: write
+      actions: read
     outputs:
       changedProjects: ${{ steps.compare.outputs.changedProjects }}
       hasChanges: ${{ steps.compare.outputs.hasChanges }}
@@ -220,23 +288,30 @@ jobs:
         id: compare
         uses: zms9110750-vibe-coding/.github/actions/compare@main
         with:
-          projects: ${{ needs.prepare.outputs.projects }}
+          projects: ${{ needs.version-resolve.outputs.projects }}
           compare-files-directory: dist/compare
           compare-assets: ${{ needs.plan-compare.outputs.compareAssets }}
 
+  cleanup-compare:
+    needs: [plan-compare, package-compare, compare]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
       - name: Cleanup compare artifacts
-        if: ${{ always() }}
         uses: zms9110750-vibe-coding/.github/actions/artifacts/cleanup@main
         with:
           prefix: rel-cmp-
 
-  plan-release:
-    needs: [prepare, compare]
+  plan-build:
+    needs: [gate, version-resolve, compare]
     if: >-
       ${{ always() &&
-          needs.prepare.result == 'success' &&
-          needs.prepare.outputs.skip != 'true' &&
-          (needs.prepare.outputs.releaseMode != 'independent' ||
+          needs.gate.result == 'success' &&
+          needs.gate.outputs.skip != 'true' &&
+          needs.version-resolve.result == 'success' &&
+          (needs.gate.outputs.releaseMode != 'independent' ||
            (needs.compare.result == 'success' && needs.compare.outputs.hasChanges == 'true')) }}
     runs-on: ubuntu-latest
     outputs:
@@ -252,15 +327,12 @@ jobs:
           language: ${{ inputs.language }}
           mode: ${{ inputs.mode }}
           platforms: ${{ inputs.platforms }}
-          project-names: ${{ needs.prepare.outputs.releaseMode == 'independent' && needs.compare.outputs.changedProjects || '' }}
-          projects: ${{ needs.prepare.outputs.projects }}
+          project-names: ${{ needs.gate.outputs.releaseMode == 'independent' && needs.compare.outputs.changedProjects || '' }}
+          projects: ${{ needs.version-resolve.outputs.projects }}
 
   package:
-    needs: [prepare, plan-release]
-    if: >-
-      ${{ needs.prepare.result == 'success' &&
-          needs.prepare.outputs.skip != 'true' &&
-          needs.plan-release.result == 'success' }}
+    needs: [discover, plan-build]
+    if: ${{ needs.plan-build.result == 'success' && needs.discover.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -268,18 +340,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJson(needs.plan-release.outputs.matrix || '[{"skip":true}]') }}
+        include: ${{ fromJson(needs.plan-build.outputs.matrix || '[{"skip":true}]') }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Package release artifact
+        uses: zms9110750-vibe-coding/.github/actions/package-and-upload@main
         with:
-          ref: ${{ needs.prepare.outputs.targetSha }}
-          fetch-depth: 0
-          fetch-tags: true
-
-      - name: Package
-        uses: zms9110750-vibe-coding/.github/actions/package@main
-        with:
+          ref: ${{ needs.discover.outputs.targetSha }}
           language: ${{ matrix.language }}
           kind: ${{ matrix.kind }}
           mode: ${{ matrix.mode }}
@@ -290,36 +356,23 @@ jobs:
           target-framework: ${{ matrix.targetFramework }}
           asset-name: ${{ matrix.assetName }}
           output-directory: ${{ matrix.outputDirectory }}
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.artifactName }}
-          path: ${{ matrix.outputDirectory }}/*
+          artifact-name: ${{ matrix.artifactName }}
           retention-days: ${{ matrix.retentionDays }}
-          if-no-files-found: error
-          overwrite: true
 
-  publish:
-    needs: [prepare, plan-release, package]
+  publish-prerelease:
+    needs: [gate, discover, plan-build, package]
     if: >-
       ${{ always() &&
-          needs.prepare.result == 'success' &&
-          needs.prepare.outputs.skip != 'true' &&
-          needs.plan-release.result == 'success' &&
-          inputs.stage != 'ci' &&
-          (inputs.stage != 'rc' ||
-           needs.prepare.outputs.releaseMode == 'independent' ||
-           needs.package.result == 'success') }}
+          needs.gate.result == 'success' &&
+          needs.gate.outputs.skip != 'true' &&
+          needs.plan-build.result == 'success' &&
+          (inputs.stage == 'dev' || inputs.stage == 'pre') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      issues: write
-      actions: write
-      pull-requests: read
+      actions: read
     steps:
       - name: Download preview artifacts
-        if: ${{ inputs.stage != 'rc' }}
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
@@ -327,37 +380,103 @@ jobs:
           path: dist/main
           merge-multiple: true
 
+      - name: Publish preview release
+        uses: zms9110750-vibe-coding/.github/actions/release/preview@main
+        with:
+          stage: ${{ inputs.stage }}
+          projects: ${{ needs.plan-build.outputs.projects }}
+          files-directory: dist/main
+          target-sha: ${{ needs.discover.outputs.targetSha }}
+
+  publish-rc-preview:
+    needs: [gate, discover, plan-build, package]
+    if: >-
+      ${{ always() &&
+          needs.gate.result == 'success' &&
+          needs.gate.outputs.skip != 'true' &&
+          needs.plan-build.result == 'success' &&
+          inputs.stage == 'rc' &&
+          (needs.gate.outputs.releaseMode == 'independent' ||
+           needs.package.result == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      publishedProjects: ${{ steps.preview.outputs.publishedProjects }}
+    steps:
       - name: Download rc artifacts
-        if: ${{ inputs.stage == 'rc' }}
         uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           pattern: rel-rc-*
           path: dist/rc
           merge-multiple: true
 
+      - name: Publish rc preview release
+        id: preview
+        uses: zms9110750-vibe-coding/.github/actions/release/preview@main
+        with:
+          stage: rc
+          projects: ${{ needs.plan-build.outputs.projects }}
+          files-directory: dist/rc
+          target-sha: ${{ needs.discover.outputs.targetSha }}
+
+  publish-rc-draft:
+    needs: [discover, plan-build, publish-rc-preview]
+    if: >-
+      ${{ needs.publish-rc-preview.result == 'success' &&
+          needs.publish-rc-preview.outputs.publishedProjects != '' &&
+          needs.publish-rc-preview.outputs.publishedProjects != '[]' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
       - name: Download draft artifacts
-        if: ${{ inputs.stage == 'rc' }}
         uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           pattern: rel-draft-*
           path: dist/draft
           merge-multiple: true
 
-      - name: Publish releases
-        uses: zms9110750-vibe-coding/.github/actions/release@main
+      - name: Publish formal draft
+        uses: zms9110750-vibe-coding/.github/actions/release/draft@main
         with:
-          stage: ${{ inputs.stage }}
-          compile-failed: ${{ needs.package.result != 'success' && 'true' || 'false' }}
-          files-directory: ${{ inputs.stage == 'rc' && 'dist/rc' || 'dist/main' }}
-          draft-files-directory: dist/draft
-          projects: ${{ needs.plan-release.outputs.projects }}
-          target-sha: ${{ needs.prepare.outputs.targetSha }}
-          milestone-number: ${{ needs.prepare.outputs.milestoneNumber }}
-          milestone-title: ${{ needs.prepare.outputs.milestoneTitle }}
+          projects: ${{ needs.plan-build.outputs.projects }}
+          files-directory: dist/draft
+          target-sha: ${{ needs.discover.outputs.targetSha }}
+          project-names: ${{ needs.publish-rc-preview.outputs.publishedProjects }}
+
+  publish-pre-issue:
+    needs: [gate, plan-build, package]
+    if: >-
+      ${{ always() &&
+          inputs.stage == 'pre' &&
+          needs.gate.result == 'success' &&
+          needs.gate.outputs.skip != 'true' &&
+          needs.plan-build.result == 'success' &&
+          needs.package.result == 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Publish pre failure issue
+        uses: zms9110750-vibe-coding/.github/actions/release/failure-issue@main
+        with:
+          milestone-number: ${{ needs.gate.outputs.milestoneNumber }}
+          milestone-title: ${{ needs.gate.outputs.milestoneTitle }}
           run-url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
-      - name: Cleanup internal artifacts
-        if: ${{ always() }}
+  cleanup-release:
+    needs: [package, publish-prerelease, publish-rc-preview, publish-rc-draft, publish-pre-issue]
+    if: ${{ always() && inputs.stage != 'ci' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Cleanup release artifacts
         uses: zms9110750-vibe-coding/.github/actions/artifacts/cleanup@main
         with:
           prefix: rel-

@@ -47,7 +47,7 @@
 
 在目标仓库的 GitHub “新建 workflow”中选择本组织提供的模板，或复制 `workflow-templates/` 下对应的文件：
 
-- `ci.yml`：PR 编译检查与合并后的 `ci` 产物
+- `ci.yml`：PR 编译检查、独立测试与合并后的 `ci` 产物
 - `dev.yml`：`dev` 预览发布
 - `pre.yml`：`pre` 预览发布
 - `rc.yml`：`rc` 预览发布与正式版草稿
@@ -56,7 +56,7 @@
 
 ### 3. 配置权限与合并保护
 
-- 调用仓库需要允许工作流申请 `contents: write`、`actions: write`、`issues: write`、`pull-requests: read` 权限；`compile-check` 作业只读取仓库，写权限仅用于发布作业。
+- 调用仓库需要允许工作流申请 `contents: write`、`actions: write`、`issues: write`、`pull-requests: read` 权限；`compile-check` 和独立 test 作业只读取仓库，写权限仅用于内部产物上传/清理和发布作业。
 - 在分支保护或规则集中，把 `compile-check` 设为必需状态检查（required status check）。该检查只由 `ci.yml` 模板提供。
 
 权限和状态检查的说明见 [触发与发布](docs/触发与发布.md)。

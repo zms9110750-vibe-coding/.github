@@ -1,0 +1,30 @@
+name: Logical change (JS/TS)
+description: Compare JS/TS type API surface with its baseline.
+
+inputs:
+  language:
+    description: 'js / ts'
+    required: true
+  projects:
+    description: JSON array of discovered non-test JS/TS projects.
+    required: true
+
+outputs:
+  logicalChanges:
+    description: JSON map of projectPath to change/baseline/newCore.
+    value: ${{ steps.change.outputs.logicalChanges }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: zms9110750-vibe-coding/.github/actions/setup/node@main
+
+    - name: Compare JS/TS API changes
+      id: change
+      shell: bash
+      env:
+        LANGUAGE: ${{ inputs.language }}
+        PROJECTS: ${{ inputs.projects }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/logical_change_js.py"

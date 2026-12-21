@@ -1,0 +1,35 @@
+name: Publish preview release
+description: Create preview releases for the given project versions and prepared artifacts.
+
+inputs:
+  stage:
+    description: 'dev / pre / rc'
+    required: true
+  projects:
+    description: JSON array of versioned projects.
+    required: true
+  files-directory:
+    description: Directory containing preview artifacts.
+    required: true
+  target-sha:
+    description: Commit SHA to tag.
+    required: true
+
+outputs:
+  publishedProjects:
+    description: JSON array of project names covered by created preview releases.
+    value: ${{ steps.publish.outputs.publishedProjects }}
+
+runs:
+  using: composite
+  steps:
+    - name: Publish preview release
+      id: publish
+      shell: bash
+      env:
+        STAGE: ${{ inputs.stage }}
+        PROJECTS: ${{ inputs.projects }}
+        FILES_DIRECTORY: ${{ inputs.files-directory }}
+        TARGET_SHA: ${{ inputs.target-sha }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/release_preview.py"

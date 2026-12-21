@@ -16,6 +16,7 @@ from common import (
     append_summary,
     die,
     error,
+    files_in,
     list_releases,
     log,
     repo_owner_name,
@@ -23,22 +24,6 @@ from common import (
     warn,
     write_outputs,
 )
-
-
-def _files_in(directory: str):
-    if not directory or not os.path.isdir(directory):
-        return []
-    files = []
-    for current, dirs, names in os.walk(directory):
-        dirs.sort()
-        for name in sorted(names):
-            path = os.path.join(current, name)
-            if os.path.isfile(path):
-                files.append(path)
-    names = [os.path.basename(path) for path in files]
-    if len(set(names)) != len(names):
-        die(f"下载的比较产物中有重复附件名: {directory}")
-    return files
 
 
 def _fingerprint_archive(name: str, data: bytes) -> str:
@@ -141,7 +126,7 @@ def main() -> int:
     if not isinstance(compare_assets, dict):
         die("compare-assets 必须是 JSON 对象")
     compare_dir = os.environ.get("COMPARE_FILES_DIRECTORY", "").strip()
-    files = _files_in(compare_dir)
+    files = files_in(compare_dir)
     owner, repo = repo_owner_name()
 
     try:

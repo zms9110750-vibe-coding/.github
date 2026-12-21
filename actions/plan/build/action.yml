@@ -1,0 +1,54 @@
+name: Build package plan
+description: Build the release/ci build-package matrix.
+
+inputs:
+  stage:
+    description: 'ci / dev / pre / rc'
+    required: true
+  language:
+    description: 'csharp / js / ts'
+    required: true
+  mode:
+    description: 'runtime-dependent / self-contained'
+    required: false
+    default: runtime-dependent
+  platforms:
+    description: 'Platform/RID list for self-contained C# programs.'
+    required: false
+    default: '[]'
+  projects:
+    description: JSON array of versioned projects.
+    required: true
+  project-names:
+    description: Optional JSON array of project names to include.
+    required: false
+    default: ''
+
+outputs:
+  matrix:
+    description: Matrix array for strategy.matrix.include.
+    value: ${{ steps.plan.outputs.matrix }}
+  skipped:
+    description: JSON array of skipped platforms with reasons.
+    value: ${{ steps.plan.outputs.skipped }}
+  artifactCount:
+    description: Number of package matrix entries.
+    value: ${{ steps.plan.outputs.artifactCount }}
+  projects:
+    description: JSON array of projects included in this plan.
+    value: ${{ steps.plan.outputs.projects }}
+
+runs:
+  using: composite
+  steps:
+    - name: Build release plan
+      id: plan
+      shell: bash
+      env:
+        STAGE: ${{ inputs.stage }}
+        LANGUAGE: ${{ inputs.language }}
+        MODE: ${{ inputs.mode }}
+        PLATFORMS: ${{ inputs.platforms }}
+        PROJECTS: ${{ inputs.projects }}
+        PROJECT_NAMES: ${{ inputs.project-names }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/plan_build.py"

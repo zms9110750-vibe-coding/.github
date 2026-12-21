@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Package one project into one release asset file."""
+"""Shared packaging helpers and package-kind implementations."""
 
 from __future__ import annotations
 
 import json
 import os
 import shutil
-import sys
 import zipfile
 
 from common import (
     die,
+    dotnet_env,
     error,
     find_workspace_root,
     install_node_dependencies,
@@ -24,15 +24,14 @@ from common import (
 )
 
 
-def _dotnet_env():
-    return {
-        "DOTNET_NOLOGO": "1",
-        "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
-        "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1",
-    }
+def _asset_name() -> str:
+    name = os.environ.get("ASSET_NAME", "").strip()
+    if not name or name != os.path.basename(name) or "/" in name or "\\" in name:
+        die(f"非法产物附件名: {name!r}")
+    return name
 
 
-def _out_dir():
+def _out_dir() -> str:
     raw = os.environ.get("OUTPUT_DIRECTORY", "dist").strip() or "dist"
     if raw in (".", "..", "/", "\\"):
         die(f"非法输出目录: {raw}")
@@ -43,16 +42,8 @@ def _out_dir():
         die(f"输出目录不在仓库内: {raw}")
     if path == root:
         die("输出目录不能是仓库根")
-    shutil.rmtree(path, ignore_errors=True)
     os.makedirs(path, exist_ok=True)
     return path
-
-
-def _asset_name():
-    name = os.environ.get("ASSET_NAME", "").strip()
-    if not name or name != os.path.basename(name) or "/" in name or "\\" in name:
-        die(f"非法产物附件名: {name!r}")
-    return name
 
 
 def _find_single(directory: str, suffix: str):
@@ -81,51 +72,38 @@ def _zip_directory(source_dir: str, target_zip: str) -> None:
 
 
 def _dotnet_run(args, cwd=None):
-    proc = run(args, cwd=cwd, env=_dotnet_env(), check=False)
+    proc = run(args, cwd=cwd, env=dotnet_env(), check=False)
     if proc.returncode != 0:
         raise RuntimeError(
             f"命令失败: {' '.join(args)}\n{tail((proc.stdout or '') + (proc.stderr or ''))}"
         )
 
 
-def package_csharp(project: dict, kind: str, version: str, asset_name: str, out_dir: str) -> None:
+def package_library(project: dict, version: str, asset_name: str, out_dir: str) -> None:
     project_path = os.path.join(repo_root(), project["projectPath"])
-    if kind == "csharp-library":
-        log(f"dotnet pack: {project['projectPath']} @ {version}")
-        _dotnet_run(
-            [
-                "dotnet", "pack", project_path,
-                "-c", "Release",
-                "--nologo",
-                "-p:Version=" + version,
-                "-p:PackageVersion=" + version,
-                "-p:ContinuousIntegrationBuild=true",
-                "-p:EnableWindowsTargeting=true",
-                "-o", out_dir,
-            ],
-            cwd=repo_root(),
-        )
-        produced = _find_single(out_dir, ".nupkg")
-        target = os.path.join(out_dir, asset_name)
-        os.replace(produced, target)
-        return
+    log(f"dotnet pack: {project['projectPath']} @ {version}")
+    _dotnet_run(
+        [
+            "dotnet", "pack", project_path,
+            "-c", "Release",
+            "--nologo",
+            "-p:Version=" + version,
+            "-p:PackageVersion=" + version,
+            "-p:ContinuousIntegrationBuild=true",
+            "-p:EnableWindowsTargeting=true",
+            "-o", out_dir,
+        ],
+        cwd=repo_root(),
+    )
+    produced = _find_single(out_dir, ".nupkg")
+    os.replace(produced, os.path.join(out_dir, asset_name))
 
-    if kind == "csharp-program-framework-dependent":
-        tfm = os.environ.get("TARGET_FRAMEWORK", "").strip()
-        if not tfm:
-            die("framework-dependent 打包缺少 target-framework")
-    elif kind == "csharp-program-self-contained":
-        tfm = os.environ.get("TARGET_FRAMEWORK", "").strip()
-        rid = os.environ.get("PLATFORM", "").strip()
-        if not tfm or not rid:
-            die("self-contained 打包缺少 target-framework/platform")
-    else:
-        die(f"不支持的 C# 打包类型: {kind}")
 
+def _publish_program(project: dict, tfm: str, version: str, asset_name: str, out_dir: str, extra_args: list):
     publish_dir = make_temp_dir("org-dotgithub-publish-")
     log(f"dotnet publish: {project['projectPath']} @ {version} ({tfm})")
     args = [
-        "dotnet", "publish", project_path,
+        "dotnet", "publish", os.path.join(repo_root(), project["projectPath"]),
         "-c", "Release",
         "-f", tfm,
         "--nologo",
@@ -133,14 +111,25 @@ def package_csharp(project: dict, kind: str, version: str, asset_name: str, out_
         "-p:ContinuousIntegrationBuild=true",
         "-p:EnableWindowsTargeting=true",
         "-o", publish_dir,
+        *extra_args,
     ]
-    if kind == "csharp-program-self-contained":
-        args.extend(["-r", rid, "--self-contained", "true"])
-    else:
-        args.extend(["--no-self-contained"])
     _dotnet_run(args, cwd=repo_root())
-    target = os.path.join(out_dir, asset_name)
-    _zip_directory(publish_dir, target)
+    _zip_directory(publish_dir, os.path.join(out_dir, asset_name))
+
+
+def package_program_framework(project: dict, version: str, asset_name: str, out_dir: str) -> None:
+    tfm = os.environ.get("TARGET_FRAMEWORK", "").strip()
+    if not tfm:
+        die("framework-dependent 打包缺少 target-framework")
+    _publish_program(project, tfm, version, asset_name, out_dir, ["--no-self-contained"])
+
+
+def package_program_self_contained(project: dict, version: str, asset_name: str, out_dir: str) -> None:
+    tfm = os.environ.get("TARGET_FRAMEWORK", "").strip()
+    rid = os.environ.get("PLATFORM", "").strip()
+    if not tfm or not rid:
+        die("self-contained 打包缺少 target-framework/platform")
+    _publish_program(project, tfm, version, asset_name, out_dir, ["-r", rid, "--self-contained", "true"])
 
 
 def package_js(project: dict, version: str, asset_name: str, out_dir: str) -> None:
@@ -175,13 +164,10 @@ def package_js(project: dict, version: str, asset_name: str, out_dir: str) -> No
             f"npm pack 失败: {project['projectPath']}\n{tail((proc.stdout or '') + (proc.stderr or ''))}"
         )
     produced = _find_single(pack_dir, ".tgz")
-    target = os.path.join(out_dir, asset_name)
-    shutil.move(produced, target)
+    shutil.move(produced, os.path.join(out_dir, asset_name))
 
 
-def main() -> int:
-    language = os.environ.get("LANGUAGE", "").strip()
-    kind = os.environ.get("KIND", "").strip()
+def _load_inputs():
     version = os.environ.get("VERSION", "").strip()
     asset_name = _asset_name()
     out_dir = _out_dir()
@@ -194,26 +180,18 @@ def main() -> int:
         die("project 参数缺少 projectPath")
     if not version:
         die("缺少 version")
-
-    if language == "csharp":
-        package_csharp(project, kind, version, asset_name, out_dir)
-    elif language in ("js", "ts"):
-        if kind != "js-package":
-            die(f"JS/TS 打包类型不匹配: {kind}")
-        package_js(project, version, asset_name, out_dir)
-    else:
-        die(f"不支持的 language: {language!r}")
-
-    target = os.path.join(out_dir, asset_name)
-    if not os.path.isfile(target):
-        die(f"打包后找不到产物: {target}")
-    log(f"已生成产物: {target}")
-    return 0
+    return project, version, asset_name, out_dir
 
 
-if __name__ == "__main__":
+def run_main(package) -> int:
     try:
-        sys.exit(main())
+        project, version, asset_name, out_dir = _load_inputs()
+        package(project, version, asset_name, out_dir)
+        target = os.path.join(out_dir, asset_name)
+        if not os.path.isfile(target):
+            die(f"打包后找不到产物: {target}")
+        log(f"已生成产物: {target}")
+        return 0
     except Exception as exc:  # noqa: BLE001
         error(str(exc))
-        sys.exit(1)
+        return 1

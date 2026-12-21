@@ -86,6 +86,22 @@ def tail(text: str, lines: int = 80) -> str:
     return "\n".join(parts[-lines:])
 
 
+def files_in(directory: str):
+    if not directory or not os.path.isdir(directory):
+        return []
+    files = []
+    for current, dirs, names in os.walk(directory):
+        dirs.sort()
+        for name in sorted(names):
+            path = os.path.join(current, name)
+            if os.path.isfile(path):
+                files.append(path)
+    names = [os.path.basename(path) for path in files]
+    if len(set(names)) != len(names):
+        die(f"下载的产物中有重复附件名: {directory}")
+    return files
+
+
 def write_outputs(values: dict) -> None:
     path = os.environ.get("GITHUB_OUTPUT")
     if not path:
@@ -1435,6 +1451,14 @@ def js_api_change(project: dict, language: str, baseline_tag: str, releases, tag
 
 def parse_tfm_list(raw: str):
     return [item.strip() for item in (raw or "").split(";") if item.strip()]
+
+
+def dotnet_env():
+    return {
+        "DOTNET_NOLOGO": "1",
+        "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+        "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1",
+    }
 
 
 def now_date() -> str:

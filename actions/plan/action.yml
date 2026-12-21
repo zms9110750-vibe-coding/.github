@@ -1,12 +1,12 @@
 name: Build package plan
-description: Build the package matrix and report platforms that are skipped with reasons.
+description: Pick the plan purpose and dispatch to the compare or build plan action.
 
 inputs:
   stage:
     description: 'ci / dev / pre / rc'
     required: true
   purpose:
-    description: 'compare (build compare packages) or release (build release packages).'
+    description: 'compare (compare packages) or release (build/release packages).'
     required: false
     default: release
   language:
@@ -24,39 +24,56 @@ inputs:
     description: JSON array of versioned projects.
     required: true
   project-names:
-    description: Optional JSON array of project names to include in the plan.
+    description: Optional JSON array of project names to include in the build plan.
     required: false
     default: ''
 
 outputs:
   matrix:
     description: Matrix array for strategy.matrix.include.
-    value: ${{ steps.plan.outputs.matrix }}
+    value: ${{ steps.compare.outputs.matrix || steps.build.outputs.matrix }}
   skipped:
     description: JSON array of skipped platforms with reasons.
-    value: ${{ steps.plan.outputs.skipped }}
+    value: ${{ steps.compare.outputs.skipped || steps.build.outputs.skipped }}
   artifactCount:
     description: Number of package matrix entries.
-    value: ${{ steps.plan.outputs.artifactCount }}
+    value: ${{ steps.compare.outputs.artifactCount || steps.build.outputs.artifactCount }}
   compareAssets:
     description: JSON map of project name to expected compare asset names.
-    value: ${{ steps.plan.outputs.compareAssets }}
+    value: ${{ steps.compare.outputs.compareAssets }}
   projects:
     description: JSON array of projects included in this plan.
-    value: ${{ steps.plan.outputs.projects }}
+    value: ${{ steps.compare.outputs.projects || steps.build.outputs.projects }}
 
 runs:
   using: composite
   steps:
-    - name: Build package plan
-      id: plan
+    - name: Compare plan
+      id: compare
+      if: ${{ inputs.purpose == 'compare' }}
+      uses: zms9110750-vibe-coding/.github/actions/plan/compare@main
+      with:
+        stage: ${{ inputs.stage }}
+        language: ${{ inputs.language }}
+        mode: ${{ inputs.mode }}
+        platforms: ${{ inputs.platforms }}
+        projects: ${{ inputs.projects }}
+
+    - name: Build plan
+      id: build
+      if: ${{ inputs.purpose == 'release' }}
+      uses: zms9110750-vibe-coding/.github/actions/plan/build@main
+      with:
+        stage: ${{ inputs.stage }}
+        language: ${{ inputs.language }}
+        mode: ${{ inputs.mode }}
+        platforms: ${{ inputs.platforms }}
+        projects: ${{ inputs.projects }}
+        project-names: ${{ inputs.project-names }}
+
+    - name: Reject unsupported purpose
+      if: ${{ inputs.purpose != 'compare' && inputs.purpose != 'release' }}
       shell: bash
-      env:
-        STAGE: ${{ inputs.stage }}
-        PURPOSE: ${{ inputs.purpose }}
-        LANGUAGE: ${{ inputs.language }}
-        MODE: ${{ inputs.mode }}
-        PLATFORMS: ${{ inputs.platforms }}
-        PROJECT_NAMES: ${{ inputs.project-names }}
-        PROJECTS: ${{ inputs.projects }}
-      run: python3 "$GITHUB_ACTION_PATH/../../scripts/plan.py"
+      run: |
+        echo "::error::不支持的 purpose: ${{ inputs.purpose }}（允许 compare / release）" >&2
+        exit 1

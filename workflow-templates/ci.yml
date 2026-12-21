@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 jobs:
-  # 合并前门禁：编译 + 测试。作业名 compile-check 用作 required status check。
+  # 合并前编译门禁。测试由独立 test 作业处理，不影响这个必需状态检查。
   compile-check:
     name: compile-check
     if: ${{ github.event.action != 'closed' }}
@@ -40,6 +40,27 @@ jobs:
 
       - name: Compile check and tests
         uses: zms9110750-vibe-coding/.github/actions/compile@main
+        with:
+          language: ${{ vars.DOTGITHUB_LANGUAGE || 'csharp' }}
+          paths: ${{ vars.DOTGITHUB_PATHS || '' }}
+
+  # 独立测试流程：不参与 compile-check 必需状态检查，也不改变编译门禁结果。
+  test:
+    name: test
+    if: ${{ github.event.action != 'closed' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Run tests
+        uses: zms9110750-vibe-coding/.github/actions/test@main
         with:
           language: ${{ vars.DOTGITHUB_LANGUAGE || 'csharp' }}
           paths: ${{ vars.DOTGITHUB_PATHS || '' }}

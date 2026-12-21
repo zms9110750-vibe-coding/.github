@@ -21,10 +21,8 @@ runs:
     - name: dotnet pack
       shell: bash
       env:
-        LANGUAGE: csharp
-        KIND: csharp-library
         PROJECT: ${{ inputs.project }}
         VERSION: ${{ inputs.version }}
         ASSET_NAME: ${{ inputs.asset-name }}
         OUTPUT_DIRECTORY: ${{ inputs.output-directory }}
-      run: python3 "$GITHUB_ACTION_PATH/../../../../scripts/package.py"
+      run: python3 "$GITHUB_ACTION_PATH/../../../../scripts/package_library.py"

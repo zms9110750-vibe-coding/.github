@@ -1,0 +1,40 @@
+name: Logical change
+description: Dispatcher: compare project API surface with its baseline for logical releases.
+
+inputs:
+  language:
+    description: 'csharp / js / ts'
+    required: true
+  projects:
+    description: JSON array of discovered non-test projects.
+    required: true
+
+outputs:
+  logicalChanges:
+    description: JSON map of projectPath to change/baseline/newCore.
+    value: ${{ steps.csharp.outputs.logicalChanges || steps.js.outputs.logicalChanges }}
+
+runs:
+  using: composite
+  steps:
+    - name: Logical change (C#)
+      id: csharp
+      if: ${{ inputs.language == 'csharp' }}
+      uses: zms9110750-vibe-coding/.github/actions/logical-change/csharp@main
+      with:
+        projects: ${{ inputs.projects }}
+
+    - name: Logical change (JS/TS)
+      id: js
+      if: ${{ inputs.language == 'js' || inputs.language == 'ts' }}
+      uses: zms9110750-vibe-coding/.github/actions/logical-change/js@main
+      with:
+        language: ${{ inputs.language }}
+        projects: ${{ inputs.projects }}
+
+    - name: Reject unsupported language
+      if: ${{ inputs.language != 'csharp' && inputs.language != 'js' && inputs.language != 'ts' }}
+      shell: bash
+      run: |
+        echo "::error::不支持的 language: ${{ inputs.language }}（允许 csharp / js / ts）" >&2
+        exit 1

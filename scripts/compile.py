@@ -1,52 +1,33 @@
 #!/usr/bin/env python3
-"""PR compile check and test runner.
+"""PR compile check.
 
-Usage (environment):
-  LANGUAGE=csharp|js|ts
-  PATHS=<project paths; empty means scan>
-
-The check builds/compiles every discovered project (including test projects)
-and runs tests only for test projects that discovery removed from the product
-list.  The number of passed tests is written to the job summary.  Test failures
-never change the check result.
+Builds/type-checks every discovered project (including test projects).  Test
+execution is a separate flow; this flow only decides the required compile gate.
 """
 
 from __future__ import annotations
 
-import json
 import os
-import shutil
 import sys
-import xml.etree.ElementTree as ET
 
 from common import (
     append_summary,
     die,
+    dotnet_env,
     error,
     find_local_tsc,
     find_workspace_root,
     install_node_dependencies,
     js_source_files,
     log,
-    make_temp_dir,
     parse_list_env_safe,
     read_json_file,
     repo_root,
     run,
     run_package_script,
     tail,
-    warn,
-    write_outputs,
 )
 from discover import discover_csharp, discover_js
-
-
-def _dotnet_env():
-    return {
-        "DOTNET_NOLOGO": "1",
-        "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
-        "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1",
-    }
 
 
 def _build_csharp(project_path: str) -> tuple[bool, str]:
@@ -59,7 +40,7 @@ def _build_csharp(project_path: str) -> tuple[bool, str]:
             "-p:EnableWindowsTargeting=true",
         ],
         cwd=repo_root(),
-        env=_dotnet_env(),
+        env=dotnet_env(),
         check=False,
     )
     output = (proc.stdout or "") + (proc.stderr or "")
@@ -68,86 +49,29 @@ def _build_csharp(project_path: str) -> tuple[bool, str]:
     return True, ""
 
 
-def _count_trx_passed(results_dir: str) -> int:
-    passed = 0
-    if not os.path.isdir(results_dir):
-        return 0
-    for current, _dirs, names in os.walk(results_dir):
-        for name in names:
-            if not name.endswith(".trx"):
-                continue
-            path = os.path.join(current, name)
-            try:
-                tree = ET.parse(path)
-            except (OSError, ET.ParseError):
-                warn(f"无法解析测试结果: {path}")
-                continue
-            for element in tree.iter():
-                if element.tag.split("}", 1)[-1] == "UnitTestResult":
-                    if element.attrib.get("outcome") == "Passed":
-                        passed += 1
-    return passed
-
-
 def compile_csharp(paths) -> int:
     products, tests = discover_csharp(paths)
     if not products and not tests:
         die("未发现任何 C# 项目")
     all_projects = list(products) + list(tests)
     failures = []
-    built = {}
     for project in all_projects:
         label = "测试项目" if project.get("isTest") else "可打包项目"
         log(f"编译{label}: {project['projectPath']}")
         ok, output = _build_csharp(os.path.join(repo_root(), project["projectPath"]))
-        built[project["projectPath"]] = ok
         if not ok:
             failures.append(f"编译失败: {project['projectPath']}\n```\n{output}\n```")
-
-    tests_passed = 0
-    for project in tests:
-        if not built.get(project["projectPath"]):
-            continue
-        results_dir = make_temp_dir("org-dotgithub-test-results-")
-        log(f"运行测试: {project['projectPath']}")
-        proc = run(
-            [
-                "dotnet", "test", os.path.join(repo_root(), project["projectPath"]),
-                "-c", "Release",
-                "--no-build",
-                "--nologo",
-                "--logger", "trx",
-                "--results-directory", results_dir,
-            ],
-            cwd=repo_root(),
-            env=_dotnet_env(),
-            check=False,
-        )
-        passed = _count_trx_passed(results_dir)
-        tests_passed += passed
-        if proc.returncode != 0:
-            warn(
-                f"测试未全部通过（不影响编译检查）: {project['projectPath']}；"
-                f"通过 {passed} 个"
-            )
-            output = (proc.stdout or "") + (proc.stderr or "")
-            log(tail(output, 30))
 
     result_ok = not failures
     lines = ["### 编译检查 (C#)", f"- 结果: {'通过' if result_ok else '失败'}"]
     lines.append(f"- 可打包项目: {len(products)}")
     lines.append(f"- 测试项目: {len(tests)}")
-    lines.append(f"- 测试通过数: {tests_passed}")
-    if tests:
-        lines.append("- 测试结果不影响编译检查的通过状态")
-    else:
-        lines.append("- 没有测试项目就没有测试")
+    lines.append("- 测试由独立 test 流程运行，不改变编译检查状态")
     if failures:
         lines.append("")
         lines.append("#### 编译失败")
         lines.extend(f"- {item}" for item in failures)
     append_summary("\n".join(lines) + "\n")
-    write_outputs({"tests-passed": str(tests_passed)})
     for item in failures:
         error(item.splitlines()[0])
     return 0 if result_ok else 1
@@ -240,15 +164,12 @@ def compile_js(language: str, paths) -> int:
     result_ok = not failures
     lines = ["### 编译检查 (JS/TS)", f"- 结果: {'通过' if result_ok else '失败'}"]
     lines.append(f"- 可打包项目: {len(products)}")
-    lines.append("- 测试项目: 0")
-    lines.append("- 测试通过数: 0")
-    lines.append("- JS/TS 没有标准测试项目元数据，按没有测试项目处理")
+    lines.append("- 测试由独立 test 流程处理")
     if failures:
         lines.append("")
         lines.append("#### 编译失败")
         lines.extend(f"- {item}" for item in failures)
     append_summary("\n".join(lines) + "\n")
-    write_outputs({"tests-passed": "0"})
     for item in failures:
         error(item.splitlines()[0])
     return 0 if result_ok else 1

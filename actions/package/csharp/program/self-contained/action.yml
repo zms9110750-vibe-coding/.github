@@ -26,12 +26,10 @@ runs:
     - name: dotnet publish (self-contained)
       shell: bash
       env:
-        LANGUAGE: csharp
-        KIND: csharp-program-self-contained
         PROJECT: ${{ inputs.project }}
         VERSION: ${{ inputs.version }}
         PLATFORM: ${{ inputs.platform }}
         TARGET_FRAMEWORK: ${{ inputs.target-framework }}
         ASSET_NAME: ${{ inputs.asset-name }}
         OUTPUT_DIRECTORY: ${{ inputs.output-directory }}
-      run: python3 "$GITHUB_ACTION_PATH/../../../../../scripts/package.py"
+      run: python3 "$GITHUB_ACTION_PATH/../../../../../scripts/package_program_self_contained.py"

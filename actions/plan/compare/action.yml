@@ -1,0 +1,52 @@
+name: Compare package plan
+description: Build the compare-package matrix for independent releases.
+
+inputs:
+  stage:
+    description: 'dev / pre / rc'
+    required: true
+  language:
+    description: 'csharp / js / ts'
+    required: true
+  mode:
+    description: 'runtime-dependent / self-contained'
+    required: false
+    default: runtime-dependent
+  platforms:
+    description: 'Platform/RID list for self-contained C# programs.'
+    required: false
+    default: '[]'
+  projects:
+    description: JSON array of versioned projects.
+    required: true
+
+outputs:
+  matrix:
+    description: Matrix array for strategy.matrix.include.
+    value: ${{ steps.plan.outputs.matrix }}
+  skipped:
+    description: JSON array of skipped platforms with reasons.
+    value: ${{ steps.plan.outputs.skipped }}
+  artifactCount:
+    description: Number of package matrix entries.
+    value: ${{ steps.plan.outputs.artifactCount }}
+  compareAssets:
+    description: JSON map of project name to expected compare asset names.
+    value: ${{ steps.plan.outputs.compareAssets }}
+  projects:
+    description: JSON array of projects included in this plan.
+    value: ${{ steps.plan.outputs.projects }}
+
+runs:
+  using: composite
+  steps:
+    - name: Build compare plan
+      id: plan
+      shell: bash
+      env:
+        STAGE: ${{ inputs.stage }}
+        LANGUAGE: ${{ inputs.language }}
+        MODE: ${{ inputs.mode }}
+        PLATFORMS: ${{ inputs.platforms }}
+        PROJECTS: ${{ inputs.projects }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/plan_compare.py"

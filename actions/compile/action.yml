@@ -1,8 +1,8 @@
 name: Compile check
 description: >-
-  Dispatcher: run the language-specific PR compile check and tests. This is
-  designed to be used by a job named compile-check so repositories can require
-  that check in branch protection or rulesets.
+  Dispatcher: run the language-specific PR compile check. This is designed to
+  be used by a job named compile-check so repositories can require that check
+  in branch protection or rulesets.
 
 inputs:
   language:
@@ -12,11 +12,6 @@ inputs:
     description: 'Project/project-set paths; empty scans the repository.'
     required: false
     default: ''
-
-outputs:
-  tests-passed:
-    description: Number of passed tests written to the check summary.
-    value: ${{ steps.csharp.outputs.tests-passed || steps.js.outputs.tests-passed }}
 
 runs:
   using: composite

@@ -1,0 +1,80 @@
+name: Package and upload
+description: Checkout the target commit, package one matrix item and upload it as an internal artifact.
+
+inputs:
+  ref:
+    description: Commit SHA to package.
+    required: true
+  language:
+    description: 'csharp / js / ts'
+    required: true
+  kind:
+    description: Package kind.
+    required: true
+  mode:
+    description: 'runtime-dependent / self-contained'
+    required: true
+  project:
+    description: JSON object of the project.
+    required: true
+  version:
+    description: Version to package.
+    required: true
+  platform:
+    description: Runtime identifier when applicable.
+    required: false
+    default: ''
+  platform-label:
+    description: Platform label used in the asset name.
+    required: false
+    default: ''
+  target-framework:
+    description: Target framework when applicable.
+    required: false
+    default: ''
+  asset-name:
+    description: Output asset file name.
+    required: true
+  output-directory:
+    description: Output directory for the artifact.
+    required: true
+  artifact-name:
+    description: Internal artifact name.
+    required: true
+  retention-days:
+    description: Artifact retention days.
+    required: false
+    default: '1'
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.ref }}
+        fetch-depth: 0
+        fetch-tags: true
+
+    - name: Package
+      uses: zms9110750-vibe-coding/.github/actions/package@main
+      with:
+        language: ${{ inputs.language }}
+        kind: ${{ inputs.kind }}
+        mode: ${{ inputs.mode }}
+        project: ${{ inputs.project }}
+        version: ${{ inputs.version }}
+        platform: ${{ inputs.platform }}
+        platform-label: ${{ inputs.platform-label }}
+        target-framework: ${{ inputs.target-framework }}
+        asset-name: ${{ inputs.asset-name }}
+        output-directory: ${{ inputs.output-directory }}
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.output-directory }}/*
+        retention-days: ${{ inputs.retention-days }}
+        if-no-files-found: error
+        overwrite: true

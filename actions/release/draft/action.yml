@@ -1,0 +1,30 @@
+name: Publish formal draft
+description: Create or update formal release drafts for the given project versions and prepared artifacts.
+
+inputs:
+  projects:
+    description: JSON array of versioned projects.
+    required: true
+  files-directory:
+    description: Directory containing formal draft artifacts.
+    required: true
+  target-sha:
+    description: Commit SHA to tag.
+    required: true
+  project-names:
+    description: Optional JSON array limiting drafts to projects with published previews.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Publish formal draft
+      shell: bash
+      env:
+        PROJECTS: ${{ inputs.projects }}
+        FILES_DIRECTORY: ${{ inputs.files-directory }}
+        TARGET_SHA: ${{ inputs.target-sha }}
+        PROJECT_NAMES: ${{ inputs.project-names }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/release_draft.py"
