@@ -1,5 +1,5 @@
 name: Logical change
-description: Dispatcher: compare project API surface with its baseline for logical releases.
+description: 'Dispatcher: compare project API surface with its baseline for logical releases.'
 
 inputs:
   language:

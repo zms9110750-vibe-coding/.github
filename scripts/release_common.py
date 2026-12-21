@@ -98,6 +98,7 @@ def plan_operations(projects, files, version_field: str, *, marker: bool, draft_
             "title": title,
             "body": body(projects, version_field, marker=marker),
             "files": list(files),
+            "projects": list(projects),
         }
         if draft_prefix:
             operation["draft_prefix"] = None

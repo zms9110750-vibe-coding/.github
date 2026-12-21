@@ -1,5 +1,5 @@
 name: Test
-description: Dispatcher: run the language-specific test flow separately from the compile gate.
+description: 'Dispatcher: run the language-specific test flow separately from the compile gate.'
 
 inputs:
   language:

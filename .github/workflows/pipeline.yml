@@ -31,7 +31,7 @@
 #   contents: write（发布 tag/Release）
 #   issues: write（pre 编译失败时创建 issue）
 #   actions: write（上传/下载/清理内部 artifact）
-#   pull-requests: read、issues: read（读取版本作用对象）
+#   issues: read（读取版本作用对象和里程碑）
 #
 # 中心仓库的 Action 引用固定为 @main；workflow 本身可以按 @main / tag / SHA 引用。
 
@@ -90,7 +90,6 @@ jobs:
     permissions:
       contents: read
       issues: read
-      pull-requests: read
     outputs:
       skip: ${{ steps.gate.outputs.skip || 'false' }}
       reason: ${{ steps.gate.outputs.reason }}
@@ -214,6 +213,8 @@ jobs:
       ${{ needs.version-resolve.result == 'success' &&
           needs.gate.outputs.releaseMode == 'independent' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       compareAssets: ${{ steps.plan.outputs.compareAssets }}
@@ -314,6 +315,8 @@ jobs:
           (needs.gate.outputs.releaseMode != 'independent' ||
            (needs.compare.result == 'success' && needs.compare.outputs.hasChanges == 'true')) }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       projects: ${{ steps.plan.outputs.projects }}

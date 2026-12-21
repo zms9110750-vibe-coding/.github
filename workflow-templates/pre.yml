@@ -22,7 +22,6 @@ permissions:
   contents: write
   actions: write
   issues: write
-  pull-requests: read
 
 jobs:
   pre:

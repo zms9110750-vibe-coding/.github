@@ -38,7 +38,7 @@ jobs:
           fetch-tags: true
           persist-credentials: false
 
-      - name: Compile check and tests
+      - name: Compile check
         uses: zms9110750-vibe-coding/.github/actions/compile@main
         with:
           language: ${{ vars.DOTGITHUB_LANGUAGE || 'csharp' }}
@@ -73,7 +73,6 @@ jobs:
       contents: write
       actions: write
       issues: write
-      pull-requests: read
     uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@main
     with:
       stage: ci
