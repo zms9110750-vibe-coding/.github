@@ -1,0 +1,79 @@
+name: Build package plan
+description: Pick the plan purpose and dispatch to the compare or build plan action.
+
+inputs:
+  stage:
+    description: 'ci / dev / pre / rc'
+    required: true
+  purpose:
+    description: 'compare (compare packages) or release (build/release packages).'
+    required: false
+    default: release
+  language:
+    description: 'csharp / js / ts'
+    required: true
+  mode:
+    description: 'runtime-dependent / self-contained'
+    required: false
+    default: runtime-dependent
+  platforms:
+    description: 'Platform/RID list for self-contained C# programs.'
+    required: false
+    default: '[]'
+  projects:
+    description: JSON array of versioned projects.
+    required: true
+  project-names:
+    description: Optional JSON array of project names to include in the build plan.
+    required: false
+    default: ''
+
+outputs:
+  matrix:
+    description: Matrix array for strategy.matrix.include.
+    value: ${{ steps.compare.outputs.matrix || steps.build.outputs.matrix }}
+  skipped:
+    description: JSON array of skipped platforms with reasons.
+    value: ${{ steps.compare.outputs.skipped || steps.build.outputs.skipped }}
+  artifactCount:
+    description: Number of package matrix entries.
+    value: ${{ steps.compare.outputs.artifactCount || steps.build.outputs.artifactCount }}
+  compareAssets:
+    description: JSON map of project name to expected compare asset names.
+    value: ${{ steps.compare.outputs.compareAssets }}
+  projects:
+    description: JSON array of projects included in this plan.
+    value: ${{ steps.compare.outputs.projects || steps.build.outputs.projects }}
+
+runs:
+  using: composite
+  steps:
+    - name: Compare plan
+      id: compare
+      if: ${{ inputs.purpose == 'compare' }}
+      uses: zms9110750-vibe-coding/.github/actions/plan/compare@main
+      with:
+        stage: ${{ inputs.stage }}
+        language: ${{ inputs.language }}
+        mode: ${{ inputs.mode }}
+        platforms: ${{ inputs.platforms }}
+        projects: ${{ inputs.projects }}
+
+    - name: Build plan
+      id: build
+      if: ${{ inputs.purpose == 'release' }}
+      uses: zms9110750-vibe-coding/.github/actions/plan/build@main
+      with:
+        stage: ${{ inputs.stage }}
+        language: ${{ inputs.language }}
+        mode: ${{ inputs.mode }}
+        platforms: ${{ inputs.platforms }}
+        projects: ${{ inputs.projects }}
+        project-names: ${{ inputs.project-names }}
+
+    - name: Reject unsupported purpose
+      if: ${{ inputs.purpose != 'compare' && inputs.purpose != 'release' }}
+      shell: bash
+      run: |
+        echo "::error::不支持的 purpose: ${{ inputs.purpose }}（允许 compare / release）" >&2
+        exit 1

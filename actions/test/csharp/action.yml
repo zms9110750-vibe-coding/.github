@@ -1,0 +1,27 @@
+name: Test (C#)
+description: Run discovered C# test projects and append the passed test count to the summary.
+
+inputs:
+  paths:
+    description: 'Project/project-set paths; empty or [] scans the repository.'
+    required: false
+    default: ''
+
+outputs:
+  tests-passed:
+    description: Number of passed tests.
+    value: ${{ steps.test.outputs.tests-passed }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup .NET
+      uses: zms9110750-vibe-coding/.github/actions/setup/dotnet@main
+
+    - name: Run C# tests
+      id: test
+      shell: bash
+      env:
+        LANGUAGE: csharp
+        PATHS: ${{ inputs.paths }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/test.py"

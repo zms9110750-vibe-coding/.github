@@ -1,0 +1,72 @@
+name: Resolve versions
+description: >-
+  Compute project versions from gate context, project metadata and precomputed
+  logical-release changes. Does not read events or install toolchains.
+
+inputs:
+  stage:
+    description: 'ci / dev / pre / rc'
+    required: true
+  projects:
+    description: JSON array of discovered non-test projects.
+    required: true
+  source:
+    description: 'Resolved version source: project / value / release / semver'
+    required: true
+  version-object:
+    description: Resolved version object name, if any.
+    required: false
+    default: ''
+  effective-metadata:
+    description: Effective + metadata override without the leading +.
+    required: false
+    default: ''
+  release-mode:
+    description: 'direct / independent; empty for ci.'
+    required: false
+    default: ''
+  semver:
+    description: 'Whether to validate versions as strict semver.'
+    required: false
+    default: 'false'
+  run-number:
+    description: Workflow run number for ci stage.
+    required: false
+    default: ''
+  logical-changes:
+    description: JSON map of projectPath to logical-release comparison results.
+    required: false
+    default: '{}'
+
+outputs:
+  projects:
+    description: JSON array of versioned projects.
+    value: ${{ steps.resolve.outputs.projects }}
+  versionSource:
+    description: Resolved version source.
+    value: ${{ steps.resolve.outputs.versionSource }}
+  releaseMode:
+    description: 'direct / independent; empty for ci.'
+    value: ${{ steps.resolve.outputs.releaseMode }}
+  versionObject:
+    description: Resolved version object name.
+    value: ${{ steps.resolve.outputs.versionObject }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve versions
+      id: resolve
+      shell: bash
+      env:
+        STAGE: ${{ inputs.stage }}
+        PROJECTS: ${{ inputs.projects }}
+        SOURCE: ${{ inputs.source }}
+        VERSION_OBJECT: ${{ inputs.version-object }}
+        EFFECTIVE_METADATA: ${{ inputs.effective-metadata }}
+        RELEASE_MODE: ${{ inputs.release-mode }}
+        SEMVER: ${{ inputs.semver }}
+        RUN_NUMBER: ${{ inputs.run-number }}
+        LOGICAL_CHANGES: ${{ inputs.logical-changes }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 "$GITHUB_ACTION_PATH/../../scripts/version.py"

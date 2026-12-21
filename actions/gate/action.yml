@@ -1,0 +1,59 @@
+name: Gate
+description: Resolve event applicability, version source/object, metadata override, release mode and milestone context.
+
+inputs:
+  stage:
+    description: 'ci / dev / pre / rc'
+    required: true
+  version-source:
+    description: 'auto / semver / release / value'
+    required: false
+    default: auto
+  version:
+    description: 'Version object name or explicit version string; empty derives from event.'
+    required: false
+    default: ''
+  version-metadata:
+    description: 'Explicit version metadata without the leading +.'
+    required: false
+    default: ''
+
+outputs:
+  skip:
+    description: 'true when the trigger conditions do not apply.'
+    value: ${{ steps.gate.outputs.skip }}
+  reason:
+    description: Why the stage was skipped.
+    value: ${{ steps.gate.outputs.reason }}
+  versionSource:
+    description: 'project / release / semver / value'
+    value: ${{ steps.gate.outputs.versionSource }}
+  versionObject:
+    description: Version object name used for the stage.
+    value: ${{ steps.gate.outputs.versionObject }}
+  effectiveMetadata:
+    description: Effective + metadata override, without leading +.
+    value: ${{ steps.gate.outputs.effectiveMetadata }}
+  releaseMode:
+    description: 'direct / independent; empty for ci.'
+    value: ${{ steps.gate.outputs.releaseMode }}
+  milestoneNumber:
+    description: Triggering milestone number when applicable.
+    value: ${{ steps.gate.outputs.milestoneNumber }}
+  milestoneTitle:
+    description: Triggering milestone title when applicable.
+    value: ${{ steps.gate.outputs.milestoneTitle }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve event gate
+      id: gate
+      shell: bash
+      env:
+        STAGE: ${{ inputs.stage }}
+        VERSION_SOURCE: ${{ inputs.version-source }}
+        VERSION: ${{ inputs.version }}
+        VERSION_METADATA: ${{ inputs.version-metadata }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 "$GITHUB_ACTION_PATH/../../scripts/gate.py"

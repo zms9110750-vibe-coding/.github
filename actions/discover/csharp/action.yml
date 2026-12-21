@@ -1,0 +1,30 @@
+name: Discover C# projects
+description: Discover C# projects from .csproj/.slnx metadata and remove test projects.
+
+inputs:
+  paths:
+    description: 'Project/project-set paths; empty or [] scans the repository.'
+    required: false
+    default: ''
+
+outputs:
+  products:
+    description: JSON array of non-test projects.
+    value: ${{ steps.discover.outputs.products }}
+  tests:
+    description: JSON array of test projects removed from products.
+    value: ${{ steps.discover.outputs.tests }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup .NET
+      uses: zms9110750-vibe-coding/.github/actions/setup/dotnet@main
+
+    - name: Discover C# projects
+      id: discover
+      shell: bash
+      env:
+        LANGUAGE: csharp
+        PATHS: ${{ inputs.paths }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/discover.py"

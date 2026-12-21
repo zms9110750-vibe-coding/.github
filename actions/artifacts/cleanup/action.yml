@@ -1,0 +1,18 @@
+name: Cleanup internal artifacts
+description: Delete Actions artifacts of the current workflow run whose names start with a prefix.
+
+inputs:
+  prefix:
+    description: Artifact name prefix to delete.
+    required: false
+    default: rel-
+
+runs:
+  using: composite
+  steps:
+    - name: Delete matching artifacts
+      shell: bash
+      env:
+        PREFIX: ${{ inputs.prefix }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/cleanup.py"

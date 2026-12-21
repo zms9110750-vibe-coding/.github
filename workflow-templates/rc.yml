@@ -1,0 +1,49 @@
+# rc：关闭里程碑时，按里程碑名字判定版本作用对象后创建 rc 预览发布和正式版草稿。
+#
+# 复制到目标仓库后，直接修改下面 job 的 with 参数（language、paths、mode 等）。
+# 参数属于这份 workflow 文件，不依赖仓库变量。多个语言或多个项目集时，复制本
+# workflow 文件并分别修改参数。
+#
+# 里程碑名字必须符合版本作用对象规则：SemVer / release / 有效版本字符串，
+# 否则不触发。发布方式：有效版本字符串同时发布全部项目；SemVer / release 按项目
+# 独立发布，先与已发布 Release 产物比较，只有变化项目进入后续打包发布；未变化项目
+# 不创建 tag/Release，也不占用阶段序号，草稿不参与比较。
+# rc 预览发布是 prerelease；正式版草稿使用去掉阶段后缀的正式版本，
+# tag、标题和附件均使用正式版本号，正文开头带
+# <!-- org-dotgithub:release-draft --> 标记；直接版本发布只复用聚合草稿，独立发布按
+# 项目复用 `项目名/v` 前缀的草稿。
+# 正式版只能从发布草稿手动发布。直接版本发布编译失败时不创建 rc 预览发布和
+# 正式版草稿；独立发布跳过缺少产物的项目，其余项目继续。
+
+name: rc
+
+on:
+  milestone:
+    types: [closed]
+
+permissions:
+  contents: write
+  actions: write
+  issues: write
+
+# 发布串行化；queue: max 避免新触发取消已排队的发布。
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  rc:
+    name: rc
+    if: ${{ github.event.action == 'closed' }}
+    uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@main
+    with:
+      stage: rc
+      language: csharp
+      paths: '[]'
+      mode: runtime-dependent
+      platforms: '[]'
+      semver: false
+      version-source: auto
+      version: ''
+      version-metadata: ''

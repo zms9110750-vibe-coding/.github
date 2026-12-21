@@ -1,0 +1,30 @@
+name: Discover JS/TS projects
+description: Discover JS/TS projects from package.json and workspace declarations; remove test projects.
+
+inputs:
+  language:
+    description: 'js / ts'
+    required: true
+  paths:
+    description: 'Project/project-set paths; empty or [] scans the repository.'
+    required: false
+    default: ''
+
+outputs:
+  products:
+    description: JSON array of non-test projects.
+    value: ${{ steps.discover.outputs.products }}
+  tests:
+    description: JSON array of test projects removed from products.
+    value: ${{ steps.discover.outputs.tests }}
+
+runs:
+  using: composite
+  steps:
+    - name: Discover JS/TS projects
+      id: discover
+      shell: bash
+      env:
+        LANGUAGE: ${{ inputs.language }}
+        PATHS: ${{ inputs.paths }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/discover.py"

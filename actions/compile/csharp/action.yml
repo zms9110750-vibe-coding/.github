@@ -1,0 +1,22 @@
+name: Compile check (C#)
+description: Build discovered C# projects and append the check result to the summary.
+
+inputs:
+  paths:
+    description: 'Project/project-set paths; empty or [] scans the repository.'
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Setup .NET
+      uses: zms9110750-vibe-coding/.github/actions/setup/dotnet@main
+
+    - name: Build C# projects
+      id: compile
+      shell: bash
+      env:
+        LANGUAGE: csharp
+        PATHS: ${{ inputs.paths }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/compile.py"

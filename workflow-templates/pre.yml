@@ -1,0 +1,44 @@
+# pre：关闭 issue 时，里程碑进度已满则创建 pre 预览发布。
+#
+# 复制到目标仓库后，直接修改下面 job 的 with 参数（language、paths、mode 等）。
+# 参数属于这份 workflow 文件，不依赖仓库变量。多个语言或多个项目集时，复制本
+# workflow 文件并分别修改参数。
+#
+# 触发对象必须带版本作用对象和里程碑，且里程碑所有 issue 已关闭。
+# 由 PR 关闭的 issue 同样通过 issue 关闭事件触发。
+# 发布方式：有效版本字符串同时发布全部项目；SemVer / release 按项目独立发布。
+# 独立发布先在比较 job 中对比已发布 Release 的产物，只有变化项目才进入后续打包发布；
+# 未变化项目不创建 tag/Release，也不占用阶段序号，草稿不参与比较。
+# 编译失败时继续发布成功产物，并创建一个 issue 设置到触发本次 pre 的里程碑。
+
+name: pre
+
+on:
+  issues:
+    types: [closed]
+
+permissions:
+  contents: write
+  actions: write
+  issues: write
+
+# 发布串行化；queue: max 避免新触发取消已排队的发布。
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  pre:
+    name: pre
+    uses: zms9110750-vibe-coding/.github/.github/workflows/pipeline.yml@main
+    with:
+      stage: pre
+      language: csharp
+      paths: '[]'
+      mode: runtime-dependent
+      platforms: '[]'
+      semver: false
+      version-source: auto
+      version: ''
+      version-metadata: ''

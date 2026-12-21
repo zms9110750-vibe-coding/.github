@@ -1,0 +1,78 @@
+name: Package C# project
+description: >-
+  Dispatcher: choose the C# packaging implementation by package kind
+  (library / framework-dependent program / self-contained program).
+
+inputs:
+  kind:
+    description: Package kind.
+    required: true
+  mode:
+    description: 'runtime-dependent / self-contained'
+    required: false
+    default: runtime-dependent
+  project:
+    description: Project metadata as JSON.
+    required: true
+  version:
+    description: Version to stamp into the package.
+    required: true
+  platform:
+    description: Target RID for self-contained programs.
+    required: false
+    default: ''
+  platform-label:
+    description: Platform segment used in the attachment name.
+    required: false
+    default: ''
+  target-framework:
+    description: Target framework for programs.
+    required: false
+    default: ''
+  asset-name:
+    description: Expected release asset file name.
+    required: true
+  output-directory:
+    description: Directory that receives the packaged file.
+    required: false
+    default: dist
+
+runs:
+  using: composite
+  steps:
+    - name: Package library (.nupkg)
+      if: ${{ inputs.kind == 'csharp-library' }}
+      uses: zms9110750-vibe-coding/.github/actions/package/csharp/library@main
+      with:
+        project: ${{ inputs.project }}
+        version: ${{ inputs.version }}
+        asset-name: ${{ inputs.asset-name }}
+        output-directory: ${{ inputs.output-directory }}
+
+    - name: Package framework-dependent program (.zip)
+      if: ${{ inputs.kind == 'csharp-program-framework-dependent' }}
+      uses: zms9110750-vibe-coding/.github/actions/package/csharp/program/framework-dependent@main
+      with:
+        project: ${{ inputs.project }}
+        version: ${{ inputs.version }}
+        target-framework: ${{ inputs.target-framework }}
+        asset-name: ${{ inputs.asset-name }}
+        output-directory: ${{ inputs.output-directory }}
+
+    - name: Package self-contained program (.zip)
+      if: ${{ inputs.kind == 'csharp-program-self-contained' }}
+      uses: zms9110750-vibe-coding/.github/actions/package/csharp/program/self-contained@main
+      with:
+        project: ${{ inputs.project }}
+        version: ${{ inputs.version }}
+        platform: ${{ inputs.platform }}
+        target-framework: ${{ inputs.target-framework }}
+        asset-name: ${{ inputs.asset-name }}
+        output-directory: ${{ inputs.output-directory }}
+
+    - name: Reject unsupported C# package kind
+      if: ${{ inputs.kind != 'csharp-library' && inputs.kind != 'csharp-program-framework-dependent' && inputs.kind != 'csharp-program-self-contained' }}
+      shell: bash
+      run: |
+        echo "::error::不支持的 C# 打包类型: ${{ inputs.kind }}" >&2
+        exit 1

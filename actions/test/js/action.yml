@@ -1,0 +1,30 @@
+name: Test (JS/TS)
+description: Run package test/smoke scripts for discovered JS/TS projects.
+
+inputs:
+  language:
+    description: 'js / ts'
+    required: true
+  paths:
+    description: 'Project/project-set paths; empty or [] scans the repository.'
+    required: false
+    default: ''
+
+outputs:
+  tests-passed:
+    description: '0 (JS/TS test scripts do not expose a standard passed-test count).'
+    value: ${{ steps.test.outputs.tests-passed }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: zms9110750-vibe-coding/.github/actions/setup/node@main
+
+    - name: Run JS/TS tests
+      id: test
+      shell: bash
+      env:
+        LANGUAGE: ${{ inputs.language }}
+        PATHS: ${{ inputs.paths }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/test.py"

@@ -1,0 +1,35 @@
+name: Compare packages
+description: Compare current packages with published release artifacts and output changed project names.
+
+inputs:
+  projects:
+    description: JSON array of versioned projects.
+    required: true
+  compare-files-directory:
+    description: Directory containing packages built from compare versions.
+    required: true
+  compare-assets:
+    description: JSON map of project name to expected compare asset names.
+    required: false
+    default: '{}'
+
+outputs:
+  changedProjects:
+    description: JSON array of changed project names.
+    value: ${{ steps.compare.outputs.changedProjects }}
+  hasChanges:
+    description: 'true when at least one project changed.'
+    value: ${{ steps.compare.outputs.hasChanges }}
+
+runs:
+  using: composite
+  steps:
+    - name: Compare packages
+      id: compare
+      shell: bash
+      env:
+        PROJECTS: ${{ inputs.projects }}
+        COMPARE_FILES_DIRECTORY: ${{ inputs.compare-files-directory }}
+        COMPARE_ASSETS: ${{ inputs.compare-assets }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 "$GITHUB_ACTION_PATH/../../scripts/compare.py"

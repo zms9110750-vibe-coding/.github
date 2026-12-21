@@ -1,0 +1,28 @@
+name: Publish pre failure issue
+description: Create the milestone issue for a pre compile failure.
+
+inputs:
+  milestone-number:
+    description: Milestone number of the triggering event.
+    required: false
+    default: ''
+  milestone-title:
+    description: Milestone title of the triggering event.
+    required: false
+    default: ''
+  run-url:
+    description: URL of the current workflow run.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Publish pre failure issue
+      shell: bash
+      env:
+        MILESTONE_NUMBER: ${{ inputs.milestone-number }}
+        MILESTONE_TITLE: ${{ inputs.milestone-title }}
+        RUN_URL: ${{ inputs.run-url }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/release_failure_issue.py"

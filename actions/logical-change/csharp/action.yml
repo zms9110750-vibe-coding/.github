@@ -1,0 +1,27 @@
+name: Logical change (C#)
+description: Compare C# library API surface with its baseline.
+
+inputs:
+  projects:
+    description: JSON array of discovered non-test C# projects.
+    required: true
+
+outputs:
+  logicalChanges:
+    description: JSON map of projectPath to change/baseline/newCore.
+    value: ${{ steps.change.outputs.logicalChanges }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup .NET
+      uses: zms9110750-vibe-coding/.github/actions/setup/dotnet@main
+
+    - name: Compare C# API changes
+      id: change
+      shell: bash
+      env:
+        LANGUAGE: csharp
+        PROJECTS: ${{ inputs.projects }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 "$GITHUB_ACTION_PATH/../../../scripts/logical_change_csharp.py"
